@@ -8,13 +8,26 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   text-align: center; max-width: 100%;
   font-family: var(--font), 'Segoe UI', sans-serif; color: var(--color);
 }
-.alert .media img, .alert .media video { max-width: min(var(--img), 100%); max-height: var(--img); display: block; }
+/* Le média est centré dans sa propre boîte : pas de pourcentage (cyclique dans une boîte « shrink-to-fit »,
+   ce qui décalait l'image vers la gauche dans certains navigateurs comme celui de Meld). */
+.alert .media { display: flex; justify-content: center; align-items: center; max-width: 96vw; }
+.alert .media img, .alert .media video {
+  display: block; width: auto; height: auto;
+  max-width: min(var(--img), 96vw); max-height: min(var(--img), 96vh); object-fit: contain;
+}
 .alert .title { font-size: var(--size); font-weight: var(--weight); line-height: 1.15; overflow-wrap: anywhere; }
 .alert .msg { font-size: var(--msg-size); color: var(--msg-color); font-weight: 500; overflow-wrap: anywhere; }
 .hl { color: var(--accent); }
 .layout-side .alert { flex-direction: row; text-align: left; gap: 1em; }
 .layout-side .alert .text { display: flex; flex-direction: column; gap: .3em; }
 .layout-text .alert .media { display: none; }
+/* Texte par-dessus l'image : les deux occupent la même case de grille. */
+.layout-over .alert { display: grid; gap: 0; }
+.layout-over .alert > * { grid-area: 1 / 1; }
+.layout-over .alert .text { z-index: 1; align-self: center; justify-self: center; max-width: 100%; padding: 0 .4em; }
+.layout-over.pos-top .alert .text { align-self: start; padding-top: .3em; }
+.layout-over.pos-bottom .alert .text { align-self: end; padding-bottom: .3em; }
+.layout-over .alert .msg { margin-top: .2em; }
 .shadow .title, .shadow .msg, .shadow .line { text-shadow: 0 2px 4px rgba(0,0,0,.65), 0 0 12px rgba(0,0,0,.35); }
 
 /* ---------- Chat ---------- */

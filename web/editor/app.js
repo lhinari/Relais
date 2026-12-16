@@ -887,7 +887,8 @@ const FORMS = {
   alerts: s => ({
     'Apparence': () => [
       ...group('Disposition', [
-        field(s.style, 'layout', { label: 'Image', type: 'segment', options: { stack: 'Au-dessus', side: 'À gauche', text: 'Aucune' } }),
+        field(s.style, 'layout', { label: 'Image', type: 'segment', options: { stack: 'Au-dessus', side: 'À gauche', over: 'Derrière', text: 'Aucune' }, onChange: () => renderInspector() }),
+        s.style.layout === 'over' && field(s.style, 'overPos', { label: 'Position du texte', sub: 'Sur l\'image', type: 'segment', options: { top: 'En haut', center: 'Au centre', bottom: 'En bas' } }),
         field(s.style, 'imageSize', { label: 'Taille de l\'image', type: 'range', min: 40, max: 1000, step: 10, unit: ' px' }),
       ]),
       ...group('Titre', [

@@ -39,6 +39,7 @@ export const DEFAULTS = {
   alerts: {
     style: {
       layout: 'stack',
+      overPos: 'center',
       font: 'Segoe UI',
       size: 44,
       weight: 800,

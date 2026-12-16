@@ -15,7 +15,7 @@ function applyStyle() {
     '--msg-color': s.msgColor, '--img': s.imageSize + 'px', '--speed': s.speed + 's',
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-  document.body.className = `layout-${s.layout}` + (s.shadow ? ' shadow' : '');
+  document.body.className = `layout-${s.layout} pos-${s.overPos || 'center'}` + (s.shadow ? ' shadow' : '');
   setCss('custom-css', cfg.css);
 }
 
