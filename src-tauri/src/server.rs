@@ -1,0 +1,469 @@
+//! Serveur local : sert l'éditeur, les widgets (sources navigateur OBS/Meld),
+//! les médias et une API JSON. Les événements sont poussés en WebSocket sur /ws.
+
+use crate::{config::{SbConfig, Widget}, se, state::{new_id, AppState}};
+use axum::{
+    body::Bytes,
+    extract::{ws::{Message as WsMsg, WebSocket, WebSocketUpgrade}, DefaultBodyLimit, Path, Query, Request, State},
+    http::{header, HeaderMap, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use rust_embed::RustEmbed;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use tauri_plugin_autostart::ManagerExt;
+use tokio::sync::broadcast::error::RecvError;
+use tower_http::services::ServeDir;
+
+type St = State<Arc<AppState>>;
+
+#[derive(RustEmbed)]
+#[folder = "../web/"]
+struct Assets;
+
+fn asset(path: &str) -> Response {
+    match Assets::get(path) {
+        Some(f) => {
+            let mime = mime_guess::from_path(path).first_or_octet_stream();
+            (
+                [(header::CONTENT_TYPE, mime.as_ref().to_string()), (header::CACHE_CONTROL, "no-cache".to_string())],
+                f.data.into_owned(),
+            )
+                .into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
+    let media = ServeDir::new(&state.media_dir);
+    let app = Router::new()
+        .route("/", get(|| async { asset("editor/index.html") }))
+        .route("/editor/{*path}", get(|Path(p): Path<String>| async move { asset(&format!("editor/{p}")) }))
+        .route("/static/{*path}", get(|Path(p): Path<String>| async move { asset(&format!("static/{p}")) }))
+        .route("/w/{id}", get(widget_page))
+        .route("/ws", get(ws_handler))
+        .route("/api/status", get(status))
+        .route("/api/sb", get(sb_get).put(sb_put))
+        .route("/api/widgets", get(widgets_list).post(widget_create))
+        .route("/api/widgets/{id}", get(widget_get).put(widget_update).delete(widget_delete))
+        .route("/api/test", post(test_event))
+        .route("/api/control", post(control))
+        .route("/api/state", get(state_get))
+        .route("/api/state/preview-reset", post(preview_reset))
+        .route("/api/widgets/{id}/export", post(widget_export))
+        .route("/api/open-data", post(open_data))
+        .route("/api/media", get(media_list))
+        .route("/api/media/{name}", post(media_upload).delete(media_delete))
+        .route("/api/autostart", get(autostart_get).put(autostart_put))
+        .route("/api/import/zip", post(import_zip))
+        .route("/api/se/button", post(se_button))
+        .nest_service("/media", media)
+        .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
+        .layer(middleware::from_fn_with_state(state.clone(), guard))
+        .with_state(state);
+    if let Err(e) = axum::serve(listener, app).await {
+        eprintln!("serveur arrêté : {e}");
+    }
+}
+
+/// L'API n'est accessible qu'à l'éditeur (http://127.0.0.1:PORT).
+///
+/// Les widgets importés (code écrit par des tiers) sont servis sur une autre origine,
+/// http://localhost:PORT : leur code ne peut donc ni lire ni modifier les réglages de
+/// Relais (mot de passe Streamer.bot compris). Ils n'ont accès qu'au flux d'événements.
+async fn guard(State(st): St, req: Request, next: Next) -> Response {
+    let editor = format!("127.0.0.1:{}", st.port);
+    let (host, origin, path) = {
+        let head = |h: header::HeaderName| req.headers().get(h).and_then(|v| v.to_str().ok()).map(str::to_string);
+        (head(header::HOST).unwrap_or_default(), head(header::ORIGIN), req.uri().path().to_string())
+    };
+    if path.starts_with("/api/") {
+        let origin_ok = origin.as_deref().is_none_or(|o| o == format!("http://{editor}"));
+        if host != editor || !origin_ok {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    } else if path == "/ws" {
+        let ok = origin.as_deref().is_none_or(|o| {
+            o == format!("http://{editor}") || o == format!("http://localhost:{}", st.port)
+        });
+        if !ok {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+    next.run(req).await
+}
+
+#[derive(Deserialize)]
+struct PageQuery {
+    preview: Option<u8>,
+}
+
+const FONT_EXT: &[&str] = &["ttf", "otf", "woff", "woff2"];
+
+fn ext_of(name: &str) -> String {
+    name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default()
+}
+
+async fn widget_page(State(st): St, Path(id): Path<String>, Query(q): Query<PageQuery>, headers: HeaderMap) -> Response {
+    let Some(w) = st.cfg.read().await.widgets.iter().find(|w| w.id == id).cloned() else {
+        return (StatusCode::NOT_FOUND, "Widget introuvable : vérifie l'URL dans Relais.").into_response();
+    };
+    let preview = q.preview == Some(1);
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let custom = w.kind == "custom";
+    // Widgets importés sur localhost, widgets intégrés sur 127.0.0.1 (voir `guard`).
+    if custom != host.starts_with("localhost:") {
+        let target = if custom { "localhost" } else { "127.0.0.1" };
+        let qs = if preview { "?preview=1" } else { "" };
+        return Redirect::temporary(&format!("http://{target}:{}/w/{id}{qs}", st.port)).into_response();
+    }
+    if !custom {
+        return asset(&format!("widgets/{}.html", w.kind));
+    }
+    let state = if preview { st.preview.read().await.to_json() } else { st.store.read().await.to_json() };
+    let kv = json!(st.store.read().await.kv);
+    let counter_names: serde_json::Map<String, Value> = st
+        .cfg
+        .read()
+        .await
+        .widgets
+        .iter()
+        .filter(|w| w.kind == "counter")
+        .map(|w| (w.id.clone(), json!(w.name)))
+        .collect();
+    let info = st.sb_status.read().await.get("info").cloned().unwrap_or(Value::Null);
+    let pick = |k: &str| info.get(k).and_then(Value::as_str).map(str::to_string);
+    let display = pick("broadcaster").or_else(|| pick("broadcasterLogin")).unwrap_or_default();
+    let login = pick("broadcasterLogin").unwrap_or_else(|| display.to_lowercase());
+    let mut fonts = Vec::new();
+    if let Ok(mut dir) = tokio::fs::read_dir(&st.media_dir).await {
+        while let Ok(Some(e)) = dir.next_entry().await {
+            let name = e.file_name().to_string_lossy().to_string();
+            if FONT_EXT.contains(&ext_of(&name).as_str()) {
+                fonts.push(name);
+            }
+        }
+    }
+    let html = se::render(
+        &w,
+        se::Ctx {
+            preview,
+            state,
+            kv,
+            counter_names: Value::Object(counter_names),
+            channel: json!({ "username": login, "displayName": display, "providerId": "", "id": "", "avatar": "", "provider": "twitch" }),
+            fonts,
+        },
+    );
+    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], html).into_response()
+}
+
+async fn ws_handler(ws: WebSocketUpgrade, State(st): St) -> Response {
+    ws.on_upgrade(move |sock| ws_client(sock, st))
+}
+
+/// Messages envoyés par les widgets : pour l'instant, SE_API.store.set().
+async fn ws_incoming(st: &Arc<AppState>, text: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+    if v.get("type").and_then(Value::as_str) != Some("kv_set") {
+        return;
+    }
+    let Some(key) = v.get("key").and_then(Value::as_str) else { return };
+    let value = v.get("value").cloned().unwrap_or(Value::Null);
+    let valid_key = !key.is_empty() && key.len() <= 100 && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    if !valid_key || value.to_string().len() > 256 * 1024 {
+        return;
+    }
+    let mut real = st.store.write().await;
+    if real.kv.len() >= 1000 && !real.kv.contains_key(key) {
+        return;
+    }
+    real.kv.insert(key.to_string(), value.clone());
+    real.save(&st.store_path);
+    drop(real);
+    st.broadcast(json!({ "type": "kv", "key": key, "value": value }));
+}
+
+async fn ws_client(mut sock: WebSocket, st: Arc<AppState>) {
+    let mut rx = st.tx.subscribe();
+    loop {
+        tokio::select! {
+            m = rx.recv() => match m {
+                Ok(text) => if sock.send(WsMsg::Text(text.into())).await.is_err() { break },
+                Err(RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            },
+            m = sock.recv() => match m {
+                Some(Ok(WsMsg::Close(_))) | None | Some(Err(_)) => break,
+                Some(Ok(WsMsg::Text(t))) => ws_incoming(&st, t.as_str()).await,
+                _ => {}
+            },
+        }
+    }
+}
+
+async fn status(State(st): St) -> Json<Value> {
+    Json(json!({
+        "sb": *st.sb_status.read().await,
+        "port": st.port,
+        "configuredPort": st.cfg.read().await.port,
+        "version": env!("CARGO_PKG_VERSION"),
+        "mediaDir": st.media_dir,
+    }))
+}
+
+async fn sb_get(State(st): St) -> Json<SbConfig> {
+    Json(st.cfg.read().await.sb.clone())
+}
+
+async fn sb_put(State(st): St, Json(sb): Json<SbConfig>) -> StatusCode {
+    st.cfg.write().await.sb = sb;
+    st.save().await;
+    st.sb_reconnect.notify_one();
+    StatusCode::NO_CONTENT
+}
+
+async fn widgets_list(State(st): St) -> Json<Vec<Widget>> {
+    Json(st.cfg.read().await.widgets.clone())
+}
+
+#[derive(Deserialize)]
+struct NewWidget {
+    kind: String,
+    name: Option<String>,
+    settings: Option<Value>,
+}
+
+async fn widget_create(State(st): St, Json(body): Json<NewWidget>) -> Result<Json<Widget>, StatusCode> {
+    if !matches!(body.kind.as_str(), "alerts" | "chat" | "goal" | "eventlist" | "label" | "counter" | "timer" | "custom") {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let w = Widget {
+        id: new_id(),
+        name: body.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| body.kind.clone()),
+        kind: body.kind,
+        settings: body.settings.unwrap_or_else(|| json!({})),
+    };
+    st.cfg.write().await.widgets.push(w.clone());
+    st.save().await;
+    Ok(Json(w))
+}
+
+async fn widget_get(State(st): St, Path(id): Path<String>) -> Result<Json<Widget>, StatusCode> {
+    st.cfg.read().await.widgets.iter().find(|w| w.id == id).cloned().map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn widget_update(State(st): St, Path(id): Path<String>, Json(body): Json<Value>) -> StatusCode {
+    {
+        let mut cfg = st.cfg.write().await;
+        let Some(w) = cfg.widgets.iter_mut().find(|w| w.id == id) else { return StatusCode::NOT_FOUND };
+        if let Some(name) = body.get("name").and_then(Value::as_str) {
+            w.name = name.to_string();
+        }
+        if let Some(settings) = body.get("settings") {
+            w.settings = settings.clone();
+        }
+    }
+    st.save().await;
+    st.broadcast(json!({ "type": "config", "id": id }));
+    StatusCode::NO_CONTENT
+}
+
+async fn widget_delete(State(st): St, Path(id): Path<String>) -> StatusCode {
+    let widgets = {
+        let mut cfg = st.cfg.write().await;
+        cfg.widgets.retain(|w| w.id != id);
+        cfg.widgets.clone()
+    };
+    st.save().await;
+    let mut real = st.store.write().await;
+    real.prune(&widgets);
+    real.save(&st.store_path);
+    st.preview.write().await.prune(&widgets);
+    StatusCode::NO_CONTENT
+}
+
+/// Écrit le widget (réglages + médias utilisés, en base64) dans Téléchargements\Relais.
+async fn widget_export(State(st): St, Path(id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>, StatusCode> {
+    use tauri::Manager;
+    let w = st.cfg.read().await.widgets.iter().find(|w| w.id == id).cloned().ok_or(StatusCode::NOT_FOUND)?;
+    let dir = st.app.path().download_dir().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?.join("Relais");
+    tokio::fs::create_dir_all(&dir).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let base = clean_name(&w.name).unwrap_or_else(|| "widget".into());
+    let path = dir.join(format!("{base}.relais.json"));
+    let data = json!({ "relais": 1, "widget": { "kind": w.kind, "name": w.name, "settings": w.settings }, "media": body.get("media").cloned().unwrap_or(json!({})) });
+    tokio::fs::write(&path, serde_json::to_vec_pretty(&data).unwrap_or_default()).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    Ok(Json(json!({ "path": path })))
+}
+
+async fn open_data(State(st): St) -> StatusCode {
+    let dir = st.media_dir.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| st.media_dir.clone());
+    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+    StatusCode::NO_CONTENT
+}
+
+#[derive(Deserialize)]
+struct StateQuery {
+    preview: Option<u8>,
+}
+
+async fn state_get(State(st): St, axum::extract::Query(q): axum::extract::Query<StateQuery>) -> Json<Value> {
+    if q.preview.unwrap_or(0) == 1 {
+        Json(st.preview.read().await.to_json())
+    } else {
+        Json(st.store.read().await.to_json())
+    }
+}
+
+async fn preview_reset(State(st): St) -> StatusCode {
+    let real = st.store.read().await.clone();
+    *st.preview.write().await = real;
+    st.broadcast_states().await;
+    StatusCode::NO_CONTENT
+}
+
+/// Contrôles manuels (compteur +1, minuteur, objectif, nouvelle session…) : agissent sur l'état réel.
+async fn control(State(st): St, Json(mut ev): Json<Value>) -> StatusCode {
+    if let Some(o) = ev.as_object_mut() {
+        o.entry("id").or_insert_with(|| Value::String(new_id()));
+    }
+    st.ingest(ev, false).await;
+    StatusCode::NO_CONTENT
+}
+
+/// Envoie un faux événement aux widgets (bouton « Tester ») : il n'affecte que l'état d'aperçu.
+async fn test_event(State(st): St, Json(mut ev): Json<Value>) -> StatusCode {
+    if let Some(o) = ev.as_object_mut() {
+        o.entry("id").or_insert_with(|| Value::String(new_id()));
+        o.insert("test".into(), Value::Bool(true));
+    }
+    st.ingest(ev, true).await;
+    StatusCode::NO_CONTENT
+}
+
+fn clean_name(name: &str) -> Option<String> {
+    let n: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect();
+    (!n.is_empty() && !n.starts_with('.') && n.len() <= 120).then_some(n)
+}
+
+async fn media_list(State(st): St) -> Json<Vec<Value>> {
+    let mut out = Vec::new();
+    if let Ok(mut dir) = tokio::fs::read_dir(&st.media_dir).await {
+        while let Ok(Some(e)) = dir.next_entry().await {
+            let size = e.metadata().await.map(|m| m.len()).unwrap_or(0);
+            let name = e.file_name().to_string_lossy().to_string();
+            out.push(json!({ "name": name, "url": format!("/media/{name}"), "size": size }));
+        }
+    }
+    out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    Json(out)
+}
+
+/// Nom libre dans la médiathèque (ajoute -1, -2… en cas de doublon).
+fn unique_name(dir: &std::path::Path, name: &str) -> String {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) => (s.to_string(), format!(".{e}")),
+        None => (name.to_string(), String::new()),
+    };
+    let mut final_name = name.to_string();
+    let mut i = 1;
+    while dir.join(&final_name).exists() {
+        final_name = format!("{stem}-{i}{ext}");
+        i += 1;
+    }
+    final_name
+}
+
+async fn media_upload(State(st): St, Path(name): Path<String>, body: Bytes) -> Result<Json<Value>, StatusCode> {
+    let name = clean_name(&name).ok_or(StatusCode::BAD_REQUEST)?;
+    let final_name = unique_name(&st.media_dir, &name);
+    tokio::fs::write(st.media_dir.join(&final_name), &body).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(json!({ "name": final_name, "url": format!("/media/{final_name}") })))
+}
+
+async fn media_delete(State(st): St, Path(name): Path<String>) -> StatusCode {
+    let Some(name) = clean_name(&name) else { return StatusCode::BAD_REQUEST };
+    match tokio::fs::remove_file(st.media_dir.join(name)).await {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::NOT_FOUND,
+    }
+}
+
+async fn autostart_get(State(st): St) -> Json<Value> {
+    let enabled = st.app.autolaunch().is_enabled().unwrap_or(false);
+    Json(json!({ "enabled": enabled }))
+}
+
+async fn autostart_put(State(st): St, Json(body): Json<Value>) -> StatusCode {
+    let al = st.app.autolaunch();
+    let res = if body.get("enabled").and_then(Value::as_bool).unwrap_or(false) { al.enable() } else { al.disable() };
+    if res.is_ok() { StatusCode::NO_CONTENT } else { StatusCode::INTERNAL_SERVER_ERROR }
+}
+
+const TEXT_EXT: &[&str] = &["html", "htm", "css", "js", "json", "txt", "md", "ini"];
+const MEDIA_EXT: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "apng", "avif", "mp3", "ogg", "wav", "m4a", "webm", "mp4",
+    "ttf", "otf", "woff", "woff2",
+];
+
+/// Décompresse un widget (.zip) : renvoie les fichiers texte et range les médias dans la médiathèque.
+fn unzip(bytes: &[u8], media_dir: &std::path::Path) -> Result<Value, String> {
+    use std::io::Read;
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| "Ce fichier n'est pas un .zip valide.".to_string())?;
+    let (mut texts, mut media) = (Vec::new(), Vec::new());
+    let mut total: u64 = 0;
+    for i in 0..ar.len().min(3000) {
+        let Ok(mut f) = ar.by_index(i) else { continue };
+        if f.is_dir() {
+            continue;
+        }
+        let path = f.name().replace('\\', "/");
+        if path.contains("__MACOSX") || path.ends_with(".DS_Store") {
+            continue;
+        }
+        let file = path.rsplit('/').next().unwrap_or(&path).to_string();
+        let ext = ext_of(&file);
+        total += f.size();
+        if total > 400 * 1024 * 1024 {
+            return Err("Archive trop volumineuse (400 Mo maximum).".into());
+        }
+        if TEXT_EXT.contains(&ext.as_str()) && f.size() < 8 * 1024 * 1024 {
+            let mut buf = Vec::new();
+            f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            let text = String::from_utf8_lossy(&buf).trim_start_matches('\u{feff}').to_string();
+            texts.push(json!({ "path": path, "text": text }));
+        } else if MEDIA_EXT.contains(&ext.as_str()) {
+            let Some(clean) = clean_name(&file) else { continue };
+            let mut buf = Vec::new();
+            f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            let name = unique_name(media_dir, &clean);
+            std::fs::write(media_dir.join(&name), &buf).map_err(|e| e.to_string())?;
+            media.push(json!({ "path": path, "url": format!("/media/{name}") }));
+        }
+    }
+    Ok(json!({ "texts": texts, "media": media }))
+}
+
+async fn import_zip(State(st): St, body: Bytes) -> Response {
+    let dir = st.media_dir.clone();
+    match tokio::task::spawn_blocking(move || unzip(&body, &dir)).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, e).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Bouton d'un champ « button » cliqué dans l'éditeur : relayé au widget (listener widget-button).
+async fn se_button(State(st): St, Json(b): Json<Value>) -> StatusCode {
+    st.broadcast(json!({ "type": "se_button", "id": b.get("id"), "field": b.get("field"), "value": b.get("value") }));
+    StatusCode::NO_CONTENT
+}

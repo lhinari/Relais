@@ -1,0 +1,117 @@
+import { boot, fill, esc, setCss } from './runtime.js';
+import { withDefaults } from './defaults.js';
+
+const stage = document.getElementById('stage');
+const root = document.documentElement;
+const queue = [];
+let cfg = null;
+let current = null; // { el, timer, audio, done }
+
+function applyStyle() {
+  const s = cfg.style;
+  const vars = {
+    '--font': `'${s.font}'`, '--size': s.size + 'px', '--weight': s.weight,
+    '--color': s.color, '--accent': s.accent, '--msg-size': s.msgSize + 'px',
+    '--msg-color': s.msgColor, '--img': s.imageSize + 'px', '--speed': s.speed + 's',
+  };
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  document.body.className = `layout-${s.layout}` + (s.shadow ? ' shadow' : '');
+  setCss('custom-css', cfg.css);
+}
+
+const norm = s => String(s ?? '').trim().toLowerCase();
+
+/**
+ * Réglages de l'alerte : variante propre à la récompense (points de chaîne),
+ * sinon la variante la plus haute atteinte par le montant.
+ */
+function resolve(ev) {
+  const base = cfg.kinds[ev.kind];
+  if (!base || !base.enabled) return null;
+  let variant;
+  if (ev.kind === 'redeem') {
+    const key = norm(ev.reward);
+    variant = (base.variants || []).find(v => v.enabled !== false && v.reward && norm(v.reward) === key);
+    if (!variant && base.onlyListed) return null;
+  } else {
+    const amount = Number(ev.amount) || 0;
+    variant = [...(base.variants || [])]
+      .filter(v => v.enabled !== false && amount >= (Number(v.min) || 0))
+      .sort((a, b) => (Number(b.min) || 0) - (Number(a.min) || 0))[0];
+  }
+  if (!variant) return base;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(variant)) if (v !== '' && v !== null && v !== undefined) out[k] = v;
+  return out;
+}
+
+const isVideo = url => /\.(webm|mp4|mov|m4v)(\?|$)/i.test(url);
+
+function show(ev, a) {
+  const el = document.createElement('div');
+  el.className = 'alert';
+  let media = '';
+  if (a.image) {
+    media = isVideo(a.image)
+      ? `<video src="${esc(a.image)}" autoplay playsinline ${a.sound ? 'muted' : ''}></video>`
+      : `<img src="${esc(a.image)}" alt="">`;
+  }
+  const msg = a.showMessage && ev.message ? `<div class="msg">${esc(ev.message)}</div>` : '';
+  el.innerHTML = `${media ? `<div class="media">${media}</div>` : ''}<div class="text"><div class="title">${fill(a.text, ev)}</div>${msg}</div>`;
+  const vid = el.querySelector('video');
+  if (vid) vid.volume = Math.min(1, (Number(a.volume) || 0) / 100);
+  el.style.animation = `in-${cfg.style.animIn} var(--speed) both`;
+  stage.replaceChildren(el);
+
+  let audio = null;
+  if (a.sound) {
+    audio = new Audio(a.sound);
+    audio.volume = Math.min(1, (Number(a.volume) || 0) / 100);
+    audio.play().catch(() => {});
+  }
+  const state = { el, audio, finished: false };
+  state.timer = setTimeout(() => hide(state), Math.max(1, Number(a.duration) || 6) * 1000);
+  return state;
+}
+
+function hide(state) {
+  if (state.finished) return;
+  state.finished = true;
+  clearTimeout(state.timer);
+  const end = () => {
+    state.el.remove();
+    if (state.audio) state.audio.pause();
+    current = null;
+    setTimeout(next, (Number(cfg.style.gap) || 0) * 1000);
+  };
+  if (cfg.style.animOut === 'none') return end();
+  state.el.style.animation = `out-${cfg.style.animOut} var(--speed) both`;
+  state.el.addEventListener('animationend', end, { once: true });
+  setTimeout(end, (Number(cfg.style.speed) || 0.6) * 1000 + 200); // filet de sécurité
+}
+
+function next() {
+  if (current || !cfg) return;
+  while (queue.length) {
+    const ev = queue.shift();
+    const a = resolve(ev);
+    if (a) { current = show(ev, a); return; }
+  }
+}
+
+boot({
+  onSettings(w) {
+    cfg = withDefaults('alerts', w.settings);
+    applyStyle();
+    next();
+  },
+  onEvent(ev) {
+    if (ev.kind === 'alert_skip') { if (current) hide(current); return; }
+    if (ev.kind === 'alert_clear') { queue.length = 0; if (current) hide(current); return; }
+    if (!cfg || !(ev.kind in cfg.kinds)) return;
+    if (ev.fromBomb) return; // le « gift bomb » a déjà sa propre alerte
+    if (queue.length > 200) queue.shift();
+    queue.push(ev);
+    next();
+  },
+});

@@ -1,0 +1,14 @@
+{
+  "name": "relais",
+  "version": "1.2.0",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon src-tauri/app-icon.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "jquery": "^3.8.0"
+  }
+}

@@ -1,0 +1,78 @@
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+* { box-sizing: border-box; }
+
+/* ---------- Alertes ---------- */
+#stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 2%; }
+.alert {
+  display: flex; flex-direction: column; align-items: center; gap: .35em;
+  text-align: center; max-width: 100%;
+  font-family: var(--font), 'Segoe UI', sans-serif; color: var(--color);
+}
+.alert .media img, .alert .media video { max-width: min(var(--img), 100%); max-height: var(--img); display: block; }
+.alert .title { font-size: var(--size); font-weight: var(--weight); line-height: 1.15; overflow-wrap: anywhere; }
+.alert .msg { font-size: var(--msg-size); color: var(--msg-color); font-weight: 500; overflow-wrap: anywhere; }
+.hl { color: var(--accent); }
+.layout-side .alert { flex-direction: row; text-align: left; gap: 1em; }
+.layout-side .alert .text { display: flex; flex-direction: column; gap: .3em; }
+.layout-text .alert .media { display: none; }
+.shadow .title, .shadow .msg, .shadow .line { text-shadow: 0 2px 4px rgba(0,0,0,.65), 0 0 12px rgba(0,0,0,.35); }
+
+/* ---------- Chat ---------- */
+#chat {
+  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end;
+  gap: 6px; padding: 10px; overflow: hidden;
+  font-family: var(--font), 'Segoe UI', sans-serif; font-size: var(--size); color: var(--color);
+}
+.line { line-height: 1.35; overflow-wrap: anywhere; transition: opacity .4s; }
+.bubble .line { background: var(--bubble); border-radius: var(--radius); padding: .35em .6em; }
+.line .badge { height: 1em; vertical-align: -0.12em; margin-right: .2em; }
+.line .name { font-weight: var(--name-weight); }
+.line .emote { height: 1.6em; vertical-align: middle; margin: -.2em .05em; }
+.line.action .text { font-style: italic; color: var(--user-color); }
+.line.gone { opacity: 0; }
+
+/* ---------- Animations ---------- */
+@keyframes in-fade { from { opacity: 0 } }
+@keyframes in-pop { 0% { opacity: 0; transform: scale(.4) } 70% { transform: scale(1.08) } 100% { transform: none } }
+@keyframes in-zoom { from { opacity: 0; transform: scale(1.6) } }
+@keyframes in-slide-up { from { opacity: 0; transform: translateY(60%) } }
+@keyframes in-slide-down { from { opacity: 0; transform: translateY(-60%) } }
+@keyframes in-slide-left { from { opacity: 0; transform: translateX(40%) } }
+@keyframes in-slide-right { from { opacity: 0; transform: translateX(-40%) } }
+@keyframes in-bounce { 0% { opacity: 0; transform: translateY(-80%) } 60% { opacity: 1; transform: translateY(8%) } 80% { transform: translateY(-3%) } 100% { transform: none } }
+@keyframes in-none { }
+@keyframes out-fade { to { opacity: 0 } }
+@keyframes out-pop { to { opacity: 0; transform: scale(.4) } }
+@keyframes out-zoom { to { opacity: 0; transform: scale(1.6) } }
+@keyframes out-slide-up { to { opacity: 0; transform: translateY(-60%) } }
+@keyframes out-slide-down { to { opacity: 0; transform: translateY(60%) } }
+@keyframes out-slide-left { to { opacity: 0; transform: translateX(-40%) } }
+@keyframes out-slide-right { to { opacity: 0; transform: translateX(40%) } }
+@keyframes out-bounce { 30% { transform: translateY(-8%) } to { opacity: 0; transform: translateY(80%) } }
+@keyframes out-none { to { opacity: 0 } }
+
+/* ---------- Widgets texte (objectif, liste, étiquette, compteur, minuteur) ---------- */
+.tw-root { position: fixed; inset: 0; display: flex; align-items: center; justify-content: var(--justify); padding: 8px; }
+.tw {
+  font-family: var(--font), 'Segoe UI', sans-serif; font-size: var(--size); font-weight: var(--weight);
+  color: var(--color); text-align: var(--align); background: var(--bg); border-radius: var(--radius);
+  padding: var(--pad); line-height: 1.2; max-width: 100%; overflow-wrap: anywhere;
+}
+.tw.swap { animation: in-fade .45s both; }
+.shadow .tw, .shadow .goal-title, .shadow .bar-label { text-shadow: 0 2px 4px rgba(0,0,0,.6), 0 0 12px rgba(0,0,0,.3); }
+
+/* Objectif */
+.goal { width: 100%; display: flex; flex-direction: column; gap: 8px; font-family: var(--font), 'Segoe UI', sans-serif; color: var(--color); }
+.goal-title { font-size: var(--size); font-weight: var(--weight); text-align: var(--align); }
+.bar { position: relative; height: var(--bar-h); border-radius: var(--bar-r); background: var(--track); overflow: hidden; }
+.fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--bar1), var(--bar2)); transition: width .9s cubic-bezier(.2,.9,.2,1); }
+.fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: translateX(-100%); animation: shine 2.8s infinite; }
+@keyframes shine { 60%, 100% { transform: translateX(100%); } }
+.bar-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--bar-h) * .5); font-weight: 800; }
+.goal.done .bar { box-shadow: 0 0 18px var(--bar2); }
+
+/* Liste d'événements */
+.elist { position: fixed; inset: 0; display: flex; flex-direction: var(--dir); gap: 8px; padding: 8px; align-items: var(--items); overflow: hidden; }
+.elist.row { align-items: center; justify-content: var(--justify); }
+.elist .tw { display: flex; align-items: center; gap: .45em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.elist .ico { color: var(--accent); flex: none; }

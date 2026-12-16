@@ -1,0 +1,37 @@
+[package]
+name = "relais"
+version = "1.2.0"
+description = "Gestionnaire local d'alertes et de widgets pour Streamer.bot"
+edition = "2021"
+
+[lib]
+name = "relais_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["fs"] }
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+sha2 = "0.10"
+base64 = "0.22"
+rust-embed = "8"
+mime_guess = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
