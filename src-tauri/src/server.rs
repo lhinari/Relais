@@ -48,6 +48,8 @@ pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
         .route("/w/{id}", get(widget_page))
         .route("/ws", get(ws_handler))
         .route("/api/status", get(status))
+        .route("/api/update", get(update_status).post(update_check))
+        .route("/api/update/install", post(update_install))
         .route("/api/sb", get(sb_get).put(sb_put))
         .route("/api/widgets", get(widgets_list).post(widget_create))
         .route("/api/widgets/{id}", get(widget_get).put(widget_update).delete(widget_delete))
@@ -205,6 +207,23 @@ async fn ws_client(mut sock: WebSocket, st: Arc<AppState>) {
             },
         }
     }
+}
+
+async fn update_status(State(st): St) -> Json<Value> {
+    Json(crate::update::last(&st).await)
+}
+
+async fn update_check(State(st): St) -> Json<Value> {
+    Json(crate::update::check(&st).await)
+}
+
+
+async fn update_install(State(st): St) -> Json<Value> {
+    // L'installation ferme Relais : on répond tout de suite et on lance en tâche de fond.
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::update::install(st).await;
+    });
+    Json(json!({ "ok": true }))
 }
 
 async fn status(State(st): St) -> Json<Value> {

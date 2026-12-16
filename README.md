@@ -5,8 +5,18 @@ Tout tourne sur ton PC : pas de compte, pas de cloud.
 
 ## Installation
 
-Lance `Relais_1.2.0_x64-setup.exe`. L'app n'est pas signée, donc Windows SmartScreen affiche
-un avertissement bleu : clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+Télécharge `Relais_x.y.z_x64-setup.exe` dans les [Releases](https://github.com/lhinari/Relais/releases/latest)
+et lance-le. L'app n'est pas signée, donc Windows SmartScreen affiche un avertissement bleu : clique sur
+**Informations complémentaires**, puis **Exécuter quand même**.
+
+### Mises à jour
+
+Depuis la 1.3.0, Relais vérifie tout seul s'il existe une nouvelle version au lancement. Un bandeau
+« Relais x.y.z disponible » apparaît alors en bas de la barre latérale : un clic télécharge la mise à jour,
+l'installe et relance Relais, sans rien désinstaller. Tu peux aussi vérifier dans **Réglages → Mises à jour**.
+
+Les versions 1.2.0 et plus anciennes n'ont pas cette fonction : installe une fois la 1.3.0 à la main.
+Si l'installateur propose de désinstaller l'ancienne version, choisis « Ne pas désinstaller ».
 
 ## Démarrage rapide
 
@@ -115,6 +125,15 @@ npm run dev      # lance l'app en mode développement
 npm run build    # crée l'installateur dans src-tauri/target/release/bundle/nsis/
 ```
 
+### Publier une version
+
+1. Monte la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`.
+2. Lance `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Notes "Ce qui change"`.
+
+Le script compile l'installateur, le signe pour les mises à jour, écrit `latest.json` et crée la release
+`vX.Y.Z` sur GitHub (avec `gh`). La clé de signature est dans `%USERPROFILE%\.tauri\relais-updater.key` :
+ne la publie jamais et garde-en une copie. Sans elle, les Relais installés ne pourront plus se mettre à jour.
+
 Si la compilation échoue avec « LNK1104 », le chemin du projet est trop long pour Windows.
 Déplace le projet dans un dossier court, ou définis `CARGO_TARGET_DIR` vers un chemin court.
 
@@ -124,6 +143,7 @@ Déplace le projet dans un dossier court, ou définis `CARGO_TARGET_DIR` vers un
 - `src-tauri/src/events.rs` : conversion des événements Streamer.bot dans un format commun, quelle que soit la plateforme.
 - `src-tauri/src/stats.rs` : état persistant (objectifs, compteurs, minuteurs, session, historique).
 - `src-tauri/src/server.rs` : serveur local (éditeur, widgets, médias, API, `/ws`).
+- `src-tauri/src/update.rs` : mises à jour automatiques (GitHub Releases).
 - `src-tauri/src/se.rs` et `web/static/se.js` : compatibilité avec les widgets StreamElements.
 - `web/editor/` : interface de l'éditeur.
 - `web/widgets/` et `web/static/` : widgets chargés par OBS/Meld (JavaScript pur, sans framework).

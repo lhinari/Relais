@@ -18,6 +18,7 @@ pub struct AppState {
     /// État d'aperçu : réel + événements de test, utilisé dans l'éditeur.
     pub preview: RwLock<Store>,
     pub store_path: PathBuf,
+    pub updates: crate::update::Updates,
 }
 
 impl AppState {

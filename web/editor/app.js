@@ -131,6 +131,66 @@ function tile(kindInfo) {
   return h('span.tile', { style: `background:${kindInfo.color}` }, icon(kindInfo.icon));
 }
 
+// ----- mises à jour
+app.update = { state: 'unknown' };
+
+function updateBanner() {
+  const u = app.update;
+  if (u.state === 'available') {
+    return h('button.update-banner', { onclick: installUpdate, title: 'Installer maintenant' },
+      icon('import'), h('span', {}, h('b', {}, `Relais ${u.version} disponible`), h('small', {}, 'Cliquer pour installer')));
+  }
+  if (u.state === 'downloading' || u.state === 'installing') {
+    return h('div.update-banner.busy', {}, h('span', {},
+      h('b', {}, u.state === 'installing' ? 'Installation…' : `Téléchargement… ${u.pct || 0} %`),
+      h('small', {}, 'Relais va redémarrer tout seul')));
+  }
+  return null;
+}
+
+async function installUpdate() {
+  const u = app.update;
+  const ok = await confirmSheet(`Installer Relais ${u.version} ?`,
+    (u.notes ? u.notes + '\n\n' : '') + 'Relais va se fermer quelques secondes puis redémarrer. Tes widgets et réglages sont conservés. Dans OBS ou Meld, les widgets se reconnectent tout seuls.',
+    'Installer', false);
+  if (!ok) return;
+  app.update = { ...u, state: 'downloading', pct: 0 };
+  renderSidebar();
+  await api('/api/update/install', 'POST').catch(() => hud('Installation impossible', false));
+}
+
+function setUpdate(u) {
+  if (!u) return;
+  // Ne pas écraser la progression par un ancien résultat.
+  if ((app.update.state === 'downloading' || app.update.state === 'installing') && u.state === 'available') return;
+  app.update = u;
+  renderSidebar();
+  if (location.hash === '#/settings') refreshUpdateCell();
+}
+
+function updateCellContent() {
+  const u = app.update;
+  const txt = {
+    unknown: 'Pas encore vérifié', uptodate: 'Relais est à jour', available: `Version ${u.version} disponible`,
+    downloading: `Téléchargement… ${u.pct || 0} %`, installing: 'Installation…', checking: 'Recherche…',
+    error: 'Vérification impossible',
+  }[u.state] || '';
+  return [
+    h('div.lbl', {}, 'Mises à jour', h('small', { title: u.detail || '' }, u.state === 'error' ? 'Vérification impossible (pas de connexion ?)' : txt)),
+    h('div.ctl', {}, u.state === 'available'
+      ? h('button.btn.primary', { onclick: installUpdate }, icon('import'), 'Installer')
+      : h('button.btn', {
+        disabled: ['checking', 'downloading', 'installing'].includes(u.state),
+        onclick: async () => { app.update = { ...app.update, state: 'checking' }; refreshUpdateCell(); setUpdate(await api('/api/update', 'POST').catch(() => ({ state: 'error' }))); },
+      }, 'Rechercher')),
+  ];
+}
+
+function refreshUpdateCell() {
+  const c = document.getElementById('update-cell');
+  if (c) c.replaceChildren(...updateCellContent().filter(Boolean));
+}
+
 function renderSidebar() {
   const sb = app.status.sb || {};
   const route = location.hash;
@@ -146,6 +206,7 @@ function renderSidebar() {
     h('div.side-label', {}, 'Général'),
     ...Object.entries(PAGES).map(([k, info]) => item(`#/${k}`, info, info.label)),
     h('div.side-foot', {},
+      updateBanner(),
       h('a.status', { href: '#/connection', title: sb.detail || '' },
         h(`span.dot.${sb.state || 'connecting'}`), h('span', {}, SB_LABEL[sb.state] || 'Connexion…'))));
 }
@@ -157,6 +218,7 @@ function connectWs() {
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'update') setUpdate(m.update);
     if (m.type === 'status') { app.status.sb = m.sb; renderSidebar(); if (location.hash === '#/connection') refreshConnStatus(); }
     if (m.type === 'event' && m.event && !String(m.event.kind).startsWith('chat_')) {
       app.feed.unshift({ ev: m.event, test: m.test, at: new Date() });
@@ -1368,6 +1430,7 @@ async function renderSettings() {
     ]),
     ...group('À propos', [
       h('div.cell', {}, h('div.lbl', {}, 'Version'), h('div.ctl', { style: 'color:var(--text2)' }, status.version)),
+      h('div.cell', { id: 'update-cell' }, ...updateCellContent().filter(Boolean)),
       h('div.cell', {}, h('div.lbl', {}, 'Adresse des widgets', portWarn && h('small', { style: 'color:var(--orange)' }, `Le port ${status.configuredPort} était occupé : port temporaire utilisé.`)),
         h('div.ctl', { style: 'color:var(--text2)' }, `http://127.0.0.1:${status.port}`)),
     ])));
@@ -1381,6 +1444,7 @@ async function init() {
   app.version = status.version;
   app.status.sb = status.sb;
   app.widgets = await api('/api/widgets');
+  app.update = await api('/api/update').catch(() => app.update);
   await loadUserFonts();
   route();
   connectWs();

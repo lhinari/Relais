@@ -5,6 +5,7 @@ mod se;
 mod server;
 mod state;
 mod stats;
+mod update;
 
 use state::AppState;
 use std::sync::Arc;
@@ -30,6 +31,7 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
         ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let media_dir = data_dir.join("media");
@@ -63,12 +65,19 @@ pub fn run() {
                 preview: RwLock::new(store.clone()),
                 store: RwLock::new(store),
                 store_path,
+                updates: Default::default(),
             });
             tauri::async_runtime::spawn(server::serve(listener, state.clone()));
             // « localhost » peut se résoudre en IPv6 : on écoute aussi sur [::1] (sans échec bloquant).
             if let Ok(l6) = tauri::async_runtime::block_on(tokio::net::TcpListener::bind(("::1", port))) {
                 tauri::async_runtime::spawn(server::serve(l6, state.clone()));
             }
+            // Vérifie les mises à jour quelques secondes après le lancement.
+            let st2 = state.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+                update::check(&st2).await;
+            });
             tauri::async_runtime::spawn(sb::run(state));
 
             let minimized = std::env::args().any(|a| a == "--minimized");
