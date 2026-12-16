@@ -59,7 +59,7 @@ les objectifs ni le « dernier follow » affichés dans OBS. Les alertes et le c
 s'affichent aussi dans OBS, pour que tu puisses vérifier le rendu.
 
 Dispositions des alertes : image au-dessus du texte, image à gauche, texte **par-dessus** l'image (en haut, au centre
-ou en bas), ou texte seul.
+ou en bas), ou texte seul. Le texte peut apparaître après l'image et disparaître avant la fin de l'alerte (Événements → Apparition du texte / Durée du texte).
 
 ### Alertes par récompense de points de chaîne
 

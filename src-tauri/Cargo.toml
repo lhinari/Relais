@@ -1,6 +1,6 @@
 [package]
 name = "relais"
-version = "1.4.0"
+version = "1.4.1"
 description = "Gestionnaire local d'alertes et de widgets pour Streamer.bot"
 edition = "2021"
 

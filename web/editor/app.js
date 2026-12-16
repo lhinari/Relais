@@ -867,7 +867,9 @@ function rewardVariants(k) {
       field(v, 'image', { label: 'Image', type: 'media', accept: 'image', placeholder: 'Celle de base' }),
       field(v, 'sound', { label: 'Son', type: 'media', accept: 'audio', placeholder: 'Celui de base' }),
       field(v, 'volume', { label: 'Volume (%)', sub: 'Vide = celui de base', type: 'number', min: 0, max: 100, step: 5 }),
-      field(v, 'duration', { label: 'Durée (s)', sub: 'Vide = celle de base', type: 'number', min: 1, max: 120 }));
+      field(v, 'duration', { label: 'Durée (s)', sub: 'Vide = celle de base', type: 'number', min: 1, max: 120 }),
+      field(v, 'textDelay', { label: 'Apparition du texte (s)', sub: 'Vide = celle de base', type: 'number', min: 0, max: 120, step: 0.5 }),
+      field(v, 'textDuration', { label: 'Durée du texte (s)', sub: 'Vide = celle de base', type: 'number', min: 0, max: 120, step: 0.5 }));
   });
   return [
     list,
@@ -877,7 +879,7 @@ function rewardVariants(k) {
       style: 'width:100%', onclick: () => {
         remember('vadd');
         const used = new Set(k.variants.map(v => v.reward));
-        k.variants.push({ reward: app.rewards.find(r => !used.has(r)) || '', text: '', image: '', sound: '', volume: '', duration: '' });
+        k.variants.push({ reward: app.rewards.find(r => !used.has(r)) || '', text: '', image: '', sound: '', volume: '', duration: '', textDelay: '', textDuration: '' });
         scheduleSave(); renderInspector();
       },
     }, icon('plus'), 'Ajouter une récompense'),
@@ -931,12 +933,14 @@ const FORMS = {
           field(v, 'text', { label: 'Texte (vide = texte de base)', type: 'textarea', vars: ALERT_VARS }),
           field(v, 'image', { label: 'Image', type: 'media', accept: 'image', placeholder: 'Celle de base' }),
           field(v, 'sound', { label: 'Son', type: 'media', accept: 'audio', placeholder: 'Celui de base' }),
-          field(v, 'duration', { label: 'Durée (s)', sub: 'Vide = celle de base', type: 'number', min: 1, max: 120 }))),
+          field(v, 'duration', { label: 'Durée (s)', sub: 'Vide = celle de base', type: 'number', min: 1, max: 120 }),
+          field(v, 'textDelay', { label: 'Apparition du texte (s)', sub: 'Vide = celle de base', type: 'number', min: 0, max: 120, step: 0.5 }),
+          field(v, 'textDuration', { label: 'Durée du texte (s)', sub: 'Vide = celle de base', type: 'number', min: 0, max: 120, step: 0.5 }))),
         h('button.btn', {
           style: 'width:100%', onclick: () => {
             remember('vadd');
             const last = k.variants.reduce((m, v) => Math.max(m, Number(v.min) || 0), 0);
-            k.variants.push({ min: last ? last * 2 : ({ bits: 1000, subs: 5, viewers: 50, mois: 12 }[info.amount] || 10), text: '', image: '', sound: '', duration: '' });
+            k.variants.push({ min: last ? last * 2 : ({ bits: 1000, subs: 5, viewers: 50, mois: 12 }[info.amount] || 10), text: '', image: '', sound: '', duration: '', textDelay: '', textDuration: '' });
             scheduleSave(); renderInspector();
           },
         }, icon('plus'), `Ajouter une variante selon les ${info.amount}`),
@@ -948,13 +952,15 @@ const FORMS = {
           field(k, 'enabled', { label: `Alertes « ${info.label} »`, type: 'toggle', onChange: () => renderInspector() }),
           field(k, 'text', { label: 'Texte', type: 'textarea', vars: ALERT_VARS }),
           !['follow', 'raid'].includes(app.ui.alertKind) && field(k, 'showMessage', { label: 'Afficher le message du viewer', type: 'toggle' }),
+          field(k, 'textDelay', { label: 'Apparition du texte', sub: 'Après le début de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
+          field(k, 'textDuration', { label: 'Durée du texte', sub: '0 = jusqu\'à la fin de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
           app.ui.alertKind === 'redeem' && field(k, 'onlyListed', { label: 'Seulement les récompenses listées', sub: 'Les autres ne déclenchent pas d\'alerte', type: 'toggle' }),
         ]),
         ...group('Médias', [
           field(k, 'image', { label: 'Image', sub: 'PNG, GIF, WebM…', type: 'media', accept: 'image' }),
           field(k, 'sound', { label: 'Son', type: 'media', accept: 'audio' }),
           field(k, 'volume', { label: 'Volume', type: 'range', min: 0, max: 100, unit: ' %' }),
-          field(k, 'duration', { label: 'Durée', type: 'range', min: 1, max: 30, step: 0.5, unit: ' s' }),
+          field(k, 'duration', { label: 'Durée de l\'alerte', sub: 'Image, son et texte', type: 'range', min: 1, max: 30, step: 0.5, unit: ' s' }),
         ], 'Dans OBS, coche « Contrôler l\'audio via OBS » sur la source pour régler le son dans le mixeur.'),
         ...variants,
       ];

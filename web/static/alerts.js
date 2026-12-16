@@ -58,6 +58,15 @@ function show(ev, a) {
   }
   const msg = a.showMessage && ev.message ? `<div class="msg">${esc(ev.message)}</div>` : '';
   el.innerHTML = `${media ? `<div class="media">${media}</div>` : ''}<div class="text"><div class="title">${fill(a.text, ev)}</div>${msg}</div>`;
+  // Le texte peut apparaître après l'image et disparaître avant la fin de l'alerte.
+  const textEl = el.querySelector('.text');
+  const textDelay = Math.max(0, Number(a.textDelay) || 0);
+  const textDuration = Math.max(0, Number(a.textDuration) || 0);
+  if (textDelay > 0) {
+    textEl.classList.add('t-wait');
+    setTimeout(() => textEl.classList.remove('t-wait'), textDelay * 1000);
+  }
+  if (textDuration > 0) setTimeout(() => textEl.classList.add('t-out'), (textDelay + textDuration) * 1000);
   const vid = el.querySelector('video');
   if (vid) vid.volume = Math.min(1, (Number(a.volume) || 0) / 100);
   el.style.animation = `in-${cfg.style.animIn} var(--speed) both`;

@@ -21,6 +21,8 @@ function alertKind(kind) {
     sound: '',
     volume: 70,
     duration: 6,
+    textDelay: 0,
+    textDuration: 0,
     variants: [],
     onlyListed: false,
   };

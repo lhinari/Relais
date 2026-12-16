@@ -29,9 +29,24 @@ fn asset(path: &str) -> Response {
     match Assets::get(path) {
         Some(f) => {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
+            let mut body = f.data.into_owned();
+            // Les pages pointent vers leurs fichiers avec la version de Relais dans l'adresse :
+            // un navigateur qui garde ses fichiers en cache (comme celui de Meld) charge
+            // forcément ceux de la version en cours.
+            let v = concat!("?v=", env!("CARGO_PKG_VERSION"));
+            if path.ends_with(".html") {
+                let html = String::from_utf8_lossy(&body)
+                    .replace(".css\"", &format!(".css{v}\""))
+                    .replace(".js\"", &format!(".js{v}\""));
+                body = html.into_bytes();
+            } else if path.starts_with("static/") && path.ends_with(".js") {
+                // Même chose pour les modules importés par les widgets (import … from './x.js').
+                let js = String::from_utf8_lossy(&body).replace(".js';", &format!(".js{v}';"));
+                body = js.into_bytes();
+            }
             (
-                [(header::CONTENT_TYPE, mime.as_ref().to_string()), (header::CACHE_CONTROL, "no-cache".to_string())],
-                f.data.into_owned(),
+                [(header::CONTENT_TYPE, mime.as_ref().to_string()), (header::CACHE_CONTROL, "no-store".to_string())],
+                body,
             )
                 .into_response()
         }

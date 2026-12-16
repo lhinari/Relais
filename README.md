@@ -57,7 +57,7 @@ and **Ctrl+Z / Ctrl+Y** to undo and redo.
 The **Test** buttons only affect the editor preview. They never change the counters, goals or "latest follow"
 shown in OBS. Test alerts and chat messages do show in OBS as well, so you can check how they look.
 
-Alert layouts: image above the text, image on the left, text **over** the image (top, center or bottom), or text only.
+Alert layouts: image above the text, image on the left, text **over** the image (top, center or bottom), or text only. The text can appear after the image and disappear before the end of the alert (Events → Text appears / Text duration).
 
 ### Alerts per channel point reward
 
