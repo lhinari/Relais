@@ -77,7 +77,8 @@ export function boot({ onSettings, onEvent, onState }) {
     ws.onmessage = e => {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === 'event' && m.event && onEvent) onEvent(m.event, m.test);
+      if (m.type === 'hello') { if (window.__relaisVersion && window.__relaisVersion !== m.version) location.reload(); window.__relaisVersion = m.version; }
+      else if (m.type === 'event' && m.event && onEvent) onEvent(m.event, m.test);
       else if (m.type === 'state' && onState && !!m.preview === isPreview) onState(m.state);
       else if (m.type === 'config' && m.id === id) { load(); loadFonts(); }
     };

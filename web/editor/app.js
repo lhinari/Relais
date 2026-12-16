@@ -1,6 +1,7 @@
 import { ALERT_KINDS, LABEL_SOURCES, withDefaults } from '/static/defaults.js';
 import { icon, iconEl } from '/editor/icons.js';
 import { themesFor, applyTheme, THEMES } from '/editor/presets.js';
+import { tr, trDeep, trCode, setLang, lang, LANGS, chosenLang } from '/editor/i18n.js';
 
 // =================================================================== outils
 
@@ -16,13 +17,14 @@ function h(tag, attrs = {}, ...kids) {
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'style') el.style.cssText = v;
     else if (k === 'html') el.innerHTML = v;
+    else if ((k === 'title' || k === 'placeholder') && typeof v === 'string') el.setAttribute(k, tr(v));
     else if (k in el && !['list', 'form'].includes(k)) el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const kid of kids.flat(Infinity)) {
     if (kid === null || kid === undefined || kid === false) continue;
     if (typeof kid === 'string' && kid.startsWith('<svg')) el.append(svg(kid));
-    else el.append(kid instanceof Node ? kid : String(kid));
+    else el.append(kid instanceof Node ? kid : typeof kid === 'string' ? tr(kid) : String(kid));
   }
   return el;
 }
@@ -53,7 +55,8 @@ function hud(msg, ok = true) {
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko';
-const fmtNum = n => Number(n || 0).toLocaleString('fr-FR');
+const locale = () => (lang === 'fr' ? 'fr-FR' : 'en-US');
+const fmtNum = n => Number(n || 0).toLocaleString(locale());
 
 // =================================================================== feuilles, menus
 
@@ -262,7 +265,10 @@ function setMain(...nodes) {
 // =================================================================== création, import, export
 
 async function createWidget(kind, name, settings) {
-  const w = await api('/api/widgets', 'POST', { kind, name, settings: withDefaults(kind, settings || {}) });
+  // Un nouveau widget reçoit ses textes par défaut dans la langue de l'interface.
+  let s = settings ? withDefaults(kind, settings) : trDeep(withDefaults(kind, {}));
+  if (!settings && kind === 'custom') s = { ...s, js: trCode(withDefaults(kind, {}).js) };
+  const w = await api('/api/widgets', 'POST', { kind, name, settings: s });
   app.widgets.push(w);
   location.hash = `#/w/${w.id}`;
   return w;
@@ -278,7 +284,7 @@ function newWidgetSheet() {
         onclick: async () => {
           closeSheet();
           const count = app.widgets.filter(w => w.kind === kind).length;
-          await createWidget(kind, info.label + (count ? ` ${count + 1}` : ''));
+          await createWidget(kind, tr(info.label) + (count ? ` ${count + 1}` : ''));
         },
       }, h('span.tile.lg', { style: `background:${info.color}` }, icon(info.icon)),
         h('div', {}, h('b', {}, info.label), h('small', {}, info.desc))))),
@@ -332,7 +338,7 @@ function importWidget() {
 }
 
 async function duplicateWidget(w) {
-  await createWidget(w.kind, `${w.name} (copie)`, structuredClone(w.settings));
+  await createWidget(w.kind, tr(`${w.name} (copie)`), structuredClone(w.settings));
   hud('Widget dupliqué');
 }
 
@@ -854,7 +860,7 @@ function rewardVariants(k) {
     return h('div.group', { style: 'margin-bottom:10px' },
       h('div.cell', {}, h('div.lbl.variant-head', {}, h('b', {}, v.reward || 'Nouvelle récompense')),
         h('div.ctl', {},
-          h('button.btn.sm', { onclick: () => sendTest({ kind: 'redeem', platform: 'twitch', user: pick(NAMES), reward: v.reward || 'Récompense', message: 'Avec plaisir !' }) }, icon('play'), 'Tester'),
+          h('button.btn.sm', { onclick: () => sendTest({ kind: 'redeem', platform: 'twitch', user: pick(NAMES), reward: v.reward || tr('Récompense'), message: tr('Avec plaisir !') }) }, icon('play'), 'Tester'),
           h('button.btn.plain.sm.danger', { onclick: () => { remember('vdel'); k.variants.splice(i, 1); scheduleSave(); renderInspector(); } }, icon('trash'), 'Supprimer'))),
       name,
       field(v, 'text', { label: 'Texte (vide = texte de base)', type: 'textarea', vars: ALERT_VARS }),
@@ -1080,7 +1086,7 @@ const MSGS = ['Trop bien ce stream !', 'GG pour la partie', 'Coucou tout le mond
 
 function alertTest(kind, amount) {
   const user = pick(NAMES);
-  const ev = { kind, platform: 'twitch', user, message: pick(MSGS) };
+  const ev = { kind, platform: 'twitch', user, message: tr(pick(MSGS)) };
   if (kind === 'sub') ev.tier = pick(['1', '2', '3', 'Prime']);
   if (kind === 'resub') { ev.months = amount || pick([3, 7, 12, 24]); ev.amount = ev.months; ev.tier = '1'; }
   if (kind === 'giftsub') ev.recipient = pick(NAMES.filter(n => n !== user));
@@ -1089,8 +1095,8 @@ function alertTest(kind, amount) {
   if (kind === 'raid') ev.amount = amount || pick([12, 45, 130]);
   if (kind === 'redeem') {
     const named = (app.current?.settings?.kinds?.redeem?.variants || []).map(v => v.reward).filter(Boolean);
-    ev.reward = pick(named.length ? named : ['Hydrate-toi', 'Choisis la musique', 'Dessine-moi un mouton']);
-    ev.message = 'Avec plaisir !';
+    ev.reward = pick(named.length ? named : ['Hydrate-toi', 'Choisis la musique', 'Dessine-moi un mouton'].map(tr));
+    ev.message = tr('Avec plaisir !');
   }
   if (kind === 'tip') { ev.amount = amount || pick([2, 5, 10, 25]); ev.currency = 'EUR'; }
   if (kind === 'follow' || kind === 'raid') delete ev.message;
@@ -1101,14 +1107,14 @@ function chatTest(type) {
   const user = pick(NAMES);
   const ev = { kind: 'chat', platform: 'twitch', user, login: user.toLowerCase(), msgId: Math.random().toString(36).slice(2) };
   if (type === 'emote') {
-    ev.text = 'Salut Kappa ça va ?';
-    ev.parts = [{ t: 'text', v: 'Salut ' }, { t: 'emote', url: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0', alt: 'Kappa' }, { t: 'text', v: ' ça va ?' }];
+    ev.text = tr('Salut Kappa ça va ?');
+    ev.parts = [{ t: 'text', v: tr('Salut ') }, { t: 'emote', url: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0', alt: 'Kappa' }, { t: 'text', v: tr(' ça va ?') }];
   } else if (type === 'long') {
-    ev.text = 'Petit message un peu plus long pour voir comment le chat gère les retours à la ligne quand quelqu\'un raconte sa vie 😄';
+    ev.text = tr('Petit message un peu plus long pour voir comment le chat gère les retours à la ligne quand quelqu\'un raconte sa vie 😄');
   } else if (type === 'action') {
-    ev.text = 'danse sur la musique';
+    ev.text = tr('danse sur la musique');
     ev.action = true;
-  } else ev.text = pick(MSGS);
+  } else ev.text = tr(pick(MSGS));
   return ev;
 }
 
@@ -1314,8 +1320,8 @@ async function renderActivity(full) {
   const recent = (st.recent || []).slice(0, 20);
   const feed = live.length
     ? live.map(({ ev, test, at }) => h('div.cell', {},
-      h('span.when', {}, at.toLocaleTimeString('fr-FR')), h(`span.badge${test ? '.test' : ''}`, {}, test ? 'Test' : (KIND_LABEL[ev.kind] || ev.kind)),
-      h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, test ? `${KIND_LABEL[ev.kind] || ev.kind} · ${describe(ev)}` : describe(ev))))
+      h('span.when', {}, at.toLocaleTimeString(locale())), h(`span.badge${test ? '.test' : ''}`, {}, test ? 'Test' : (KIND_LABEL[ev.kind] || ev.kind)),
+      h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, test ? `${tr(KIND_LABEL[ev.kind] || ev.kind)} · ${describe(ev)}` : describe(ev))))
     : [h('div.feed-empty', {}, 'Aucun événement reçu depuis l\'ouverture de Relais. Ils apparaîtront ici en direct.')];
 
   const content = [
@@ -1429,6 +1435,11 @@ async function renderSettings() {
       h('div.cell', {}, h('div.lbl', {}, 'Importer un widget StreamElements', h('small', {}, '.zip, dossier, fichiers ou code copié depuis l\'éditeur StreamElements')), h('div.ctl', {}, h('button.btn', { onclick: importSESheet }, icon('code'), 'Importer…'))),
       h('div.cell', {}, h('div.lbl', {}, 'Dossier des données', h('small', {}, 'Réglages, état et médiathèque')), h('div.ctl', {}, h('button.btn', { onclick: () => api('/api/open-data', 'POST') }, icon('folder'), 'Ouvrir'))),
     ]),
+    ...group('Langue', [
+      h('div.cell', {}, h('div.lbl', {}, 'Langue'), h('div.ctl', {}, h('select', {
+        onchange: async e => { await api('/api/lang', 'PUT', { lang: e.target.value }).catch(() => {}); location.reload(); },
+      }, [['', tr('Automatique (Windows)')], ...Object.entries(LANGS)].map(([v, l]) => h('option', { value: v, selected: v === chosenLang() }, l))))),
+    ]),
     ...group('À propos', [
       h('div.cell', {}, h('div.lbl', {}, 'Version'), h('div.ctl', { style: 'color:var(--text2)' }, status.version)),
       h('div.cell', { id: 'update-cell' }, ...updateCellContent().filter(Boolean)),
@@ -1441,6 +1452,7 @@ async function renderSettings() {
 
 async function init() {
   const status = await api('/api/status');
+  setLang(status.lang || '');
   app.port = status.port;
   app.version = status.version;
   app.status.sb = status.sb;

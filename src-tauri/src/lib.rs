@@ -24,6 +24,14 @@ fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Menu de l'icône de la zone de notification, dans la langue de l'interface.
+pub(crate) fn tray_menu<R: Runtime>(app: &AppHandle<R>, lang: &str) -> tauri::Result<Menu<R>> {
+    let (open, quit) = if lang == "fr" { ("Ouvrir Relais", "Quitter") } else { ("Open Relais", "Quit") };
+    let open = MenuItem::with_id(app, "open", open, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &quit])
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -38,6 +46,7 @@ pub fn run() {
             std::fs::create_dir_all(&media_dir)?;
             let cfg_path = data_dir.join("config.json");
             let cfg = config::Config::load(&cfg_path);
+            let lang = config::effective_lang(&cfg.lang);
             let store_path = data_dir.join("state.json");
             let store = stats::Store::load(&store_path);
 
@@ -89,9 +98,7 @@ pub fn run() {
                 .visible(!minimized)
                 .build()?;
 
-            let open = MenuItem::with_id(app, "open", "Ouvrir Relais", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = tray_menu(app.handle(), lang)?;
             let mut tray = TrayIconBuilder::with_id("main")
                 .tooltip("Relais")
                 .menu(&menu)

@@ -38,11 +38,25 @@ pub struct Config {
     pub port: u16,
     pub sb: SbConfig,
     pub widgets: Vec<Widget>,
+    /// Langue de l'interface : "" = celle de Windows, sinon "en" ou "fr".
+    pub lang: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { port: 7474, sb: SbConfig::default(), widgets: Vec::new() }
+        Self { port: 7474, sb: SbConfig::default(), widgets: Vec::new(), lang: String::new() }
+    }
+}
+
+/// Langue effective : le choix de l'utilisateur, sinon celle du système (anglais par défaut).
+pub fn effective_lang(pref: &str) -> &'static str {
+    match pref {
+        "fr" => "fr",
+        "en" => "en",
+        _ => match sys_locale::get_locale() {
+            Some(l) if l.to_lowercase().starts_with("fr") => "fr",
+            _ => "en",
+        },
     }
 }
 

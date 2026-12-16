@@ -8,7 +8,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use rust_embed::RustEmbed;
@@ -62,6 +62,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
         .route("/api/media", get(media_list))
         .route("/api/media/{name}", post(media_upload).delete(media_delete))
         .route("/api/autostart", get(autostart_get).put(autostart_put))
+        .route("/api/lang", put(lang_put))
         .route("/api/import/zip", post(import_zip))
         .route("/api/se/button", post(se_button))
         .nest_service("/media", media)
@@ -113,7 +114,7 @@ fn ext_of(name: &str) -> String {
 
 async fn widget_page(State(st): St, Path(id): Path<String>, Query(q): Query<PageQuery>, headers: HeaderMap) -> Response {
     let Some(w) = st.cfg.read().await.widgets.iter().find(|w| w.id == id).cloned() else {
-        return (StatusCode::NOT_FOUND, "Widget introuvable : vérifie l'URL dans Relais.").into_response();
+        return (StatusCode::NOT_FOUND, "Widget introuvable : vérifie l'URL dans Relais. / Widget not found: check the URL in Relais.").into_response();
     };
     let preview = q.preview == Some(1);
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or_default();
@@ -193,6 +194,12 @@ async fn ws_incoming(st: &Arc<AppState>, text: &str) {
 
 async fn ws_client(mut sock: WebSocket, st: Arc<AppState>) {
     let mut rx = st.tx.subscribe();
+    // Version de Relais : une page de widget ouverte avant une mise à jour se recharge
+    // (OBS et Meld gardent les sources ouvertes, avec l'ancien code et l'ancien style).
+    let hello = json!({ "type": "hello", "version": env!("CARGO_PKG_VERSION") }).to_string();
+    if sock.send(WsMsg::Text(hello.into())).await.is_err() {
+        return;
+    }
     loop {
         tokio::select! {
             m = rx.recv() => match m {
@@ -226,11 +233,29 @@ async fn update_install(State(st): St) -> Json<Value> {
     Json(json!({ "ok": true }))
 }
 
+#[derive(Deserialize)]
+struct LangBody {
+    lang: String,
+}
+
+async fn lang_put(State(st): St, Json(b): Json<LangBody>) -> Json<Value> {
+    let lang = if matches!(b.lang.as_str(), "en" | "fr") { b.lang } else { String::new() };
+    st.cfg.write().await.lang = lang.clone();
+    st.save().await;
+    // Le menu de la zone de notification suit la langue.
+    let eff = crate::config::effective_lang(&lang);
+    if let (Some(tray), Ok(menu)) = (st.app.tray_by_id("main"), crate::tray_menu(&st.app, eff)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+    Json(json!({ "lang": lang, "effective": eff }))
+}
+
 async fn status(State(st): St) -> Json<Value> {
     Json(json!({
         "sb": *st.sb_status.read().await,
         "port": st.port,
         "configuredPort": st.cfg.read().await.port,
+        "lang": st.cfg.read().await.lang,
         "version": env!("CARGO_PKG_VERSION"),
         "mediaDir": st.media_dir,
     }))

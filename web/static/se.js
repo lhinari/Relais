@@ -295,7 +295,8 @@
     ws.onmessage = (m) => {
       let msg;
       try { msg = JSON.parse(m.data); } catch { return; }
-      if (msg.type === 'event') onRelaisEvent(msg.event || {}, msg.test);
+      if (msg.type === 'hello') { if (window.__relaisVersion && window.__relaisVersion !== msg.version) location.reload(); window.__relaisVersion = msg.version; }
+      else if (msg.type === 'event') onRelaisEvent(msg.event || {}, msg.test);
       else if (msg.type === 'state' && !!msg.preview === !!R.preview) {
         const before = counterValues(state);
         state = msg.state || {};

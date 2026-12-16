@@ -1,150 +1,155 @@
 # Relais
 
-Gestionnaire local d'alertes et de widgets de stream pour Streamer.bot.
-Tout tourne sur ton PC : pas de compte, pas de cloud.
+**English** · [Français](README.fr.md)
+
+A local alert and widget manager for Streamer.bot.
+Everything runs on your PC: no account, no cloud.
 
 ## Installation
 
-Télécharge `Relais_x.y.z_x64-setup.exe` dans les [Releases](https://github.com/lhinari/Relais/releases/latest)
-et lance-le. L'app n'est pas signée, donc Windows SmartScreen affiche un avertissement bleu : clique sur
-**Informations complémentaires**, puis **Exécuter quand même**.
+Download `Relais_x.y.z_x64-setup.exe` from the [Releases](https://github.com/lhinari/Relais/releases/latest)
+and run it. The app is not code-signed, so Windows SmartScreen shows a blue warning: click
+**More info**, then **Run anyway**.
 
-### Mises à jour
+### Updates
 
-Depuis la 1.3.0, Relais vérifie tout seul s'il existe une nouvelle version au lancement. Un bandeau
-« Relais x.y.z disponible » apparaît alors en bas de la barre latérale : un clic télécharge la mise à jour,
-l'installe et relance Relais, sans rien désinstaller. Tu peux aussi vérifier dans **Réglages → Mises à jour**.
+Since 1.3.0, Relais checks for a new version on launch. A "Relais x.y.z available" banner then appears at the
+bottom of the sidebar: one click downloads the update, installs it and restarts Relais, without uninstalling
+anything. You can also check in **Settings → Updates**.
 
-Les versions 1.2.0 et plus anciennes n'ont pas cette fonction : installe une fois la 1.3.0 à la main.
-Si l'installateur propose de désinstaller l'ancienne version, choisis « Ne pas désinstaller ».
+Versions 1.2.0 and older don't have this feature: install 1.3.0 or later once by hand.
+If the installer offers to uninstall the old version, choose "Do not uninstall".
 
-## Démarrage rapide
+## Quick start
 
-1. Dans Streamer.bot : **Servers/Clients → WebSocket Server**, coche **Auto Start**, puis clique sur **Start Server**
-   (adresse 127.0.0.1, port 8080 par défaut).
-2. Dans Relais, le voyant en bas à gauche passe au vert.
-3. Crée un widget, règle-le, puis clique sur **Copier l'URL**.
-4. Dans OBS ou Meld, ajoute une **source navigateur** avec cette URL, à la taille de ton choix.
-   Pour le son des alertes dans OBS, coche « Contrôler l'audio via OBS ».
+1. In Streamer.bot: **Servers/Clients → WebSocket Server**, tick **Auto Start**, then click **Start Server**
+   (address 127.0.0.1, port 8080 by default).
+2. In Relais, the light at the bottom left turns green.
+3. Create a widget, set it up, then click **Copy URL**.
+4. In OBS or Meld, add a **browser source** with that URL, at any size you like.
+   For alert sounds in OBS, tick "Control audio via OBS".
 
-Fermer la fenêtre réduit Relais dans la zone de notification : les widgets continuent de fonctionner.
-Pour quitter, fais un clic droit sur l'icône, puis **Quitter**.
+Closing the window minimizes Relais to the notification area: widgets keep working.
+To quit, right-click the icon, then **Quit**.
+
+The interface is available in English and French. By default it follows the Windows language; you can change it
+in **Settings → Language**.
 
 ## Widgets
 
-| Widget | Rôle |
+| Widget | What it does |
 |---|---|
-| Alertes | Follow, sub, resub, sub offert, gift bomb, bits, raid, points de chaîne. File d'attente, image/GIF/WebM, son, variantes par palier, 9 animations. |
-| Chat | Badges, emotes, fonds, filtres (commandes, bots, chat partagé), suppression des messages modérés. |
-| Objectif | Barre de progression : follows, subs, bits, raids, points, ou valeur manuelle. |
-| Derniers événements | Liste verticale ou horizontale des derniers événements. |
-| Étiquette | Dernier follow, dernier sub, top bits, totaux de la session… |
-| Compteur | Compteur libre (morts, victoires…), piloté à la main ou depuis Streamer.bot. |
-| Minuteur | Compte à rebours, avec mode subathon (du temps ajouté par sub, bits, follow, raid). |
-| Personnalisé | Ton propre HTML/CSS/JS, ou un widget StreamElements importé (voir plus bas). |
+| Alerts | Follow, sub, resub, gift sub, gift bomb, bits, raid, channel points. Queue, image/GIF/WebM, sound, tiered variants, 9 animations. |
+| Chat | Badges, emotes, backgrounds, filters (commands, bots, shared chat), removal of moderated messages. |
+| Goal | Progress bar: follows, subs, bits, raids, points, or a manual value. |
+| Recent events | Vertical or horizontal list of the latest events. |
+| Label | Latest follow, latest sub, top bits, session totals… |
+| Counter | Free counter (deaths, wins…), controlled by hand or from Streamer.bot. |
+| Timer | Countdown, with a subathon mode (time added per sub, bits, follow, raid). |
+| Custom | Your own HTML/CSS/JS, or an imported StreamElements widget (see below). |
 
-Les **dons** (StreamElements, Streamlabs, Ko-fi, TipeeeStream, Fourthwall) reçus par Streamer.bot sont aussi relayés :
-alertes, liste des derniers événements, étiquettes.
+**Donations** (StreamElements, Streamlabs, Ko-fi, TipeeeStream, Fourthwall) received by Streamer.bot are relayed
+too: alerts, recent events list, labels.
 
-Chaque widget propose des **thèmes**, un **CSS personnalisé**, l'**export et l'import**, la **duplication**,
-et **Ctrl+Z / Ctrl+Y** pour annuler et rétablir.
+Every widget has **themes**, **custom CSS**, **export and import**, **duplication**,
+and **Ctrl+Z / Ctrl+Y** to undo and redo.
 
-Les boutons **Tester** n'agissent que sur l'aperçu de l'éditeur. Ils ne changent jamais les compteurs,
-les objectifs ni le « dernier follow » affichés dans OBS. Les alertes et le chat de test, eux,
-s'affichent aussi dans OBS, pour que tu puisses vérifier le rendu.
+The **Test** buttons only affect the editor preview. They never change the counters, goals or "latest follow"
+shown in OBS. Test alerts and chat messages do show in OBS as well, so you can check how they look.
 
-### Alertes par récompense de points de chaîne
+Alert layouts: image above the text, image on the left, text **over** the image (top, center or bottom), or text only.
 
-Dans **Alertes → Événements → Points de chaîne**, « Ajouter une récompense » donne à une récompense précise son
-propre texte, image ou GIF, son, volume et durée. La liste propose les récompenses déjà utilisées sur ta chaîne.
-« Seulement les récompenses listées » ignore toutes les autres.
+### Alerts per channel point reward
 
-## Widgets StreamElements
+In **Alerts → Events → Channel points**, "Add a reward" gives a specific reward its own text, image or GIF,
+sound, volume and duration. The list suggests rewards already used on your channel.
+"Only listed rewards" ignores all the others.
 
-Les widgets personnalisés (« Custom widget ») créés pour StreamElements fonctionnent dans Relais.
-**Nouveau widget → Widget StreamElements…** (ou **Réglages → Importer un widget StreamElements**), puis :
+## StreamElements widgets
 
-- dépose le **.zip** du widget, ou choisis ses fichiers ou son dossier (HTML, CSS, JS, `fields.json`, `data.json`,
-  images, sons, polices) ;
-- ou **colle le code** des cinq onglets de l'éditeur StreamElements (HTML, CSS, JS, Fields, Data).
+Custom widgets made for StreamElements work in Relais.
+**New widget → StreamElements widget…** (or **Settings → Import a StreamElements widget**), then:
 
-Relais fournit le même environnement que StreamElements :
+- drop the widget's **.zip**, or choose its files or folder (HTML, CSS, JS, `fields.json`, `data.json`,
+  images, sounds, fonts);
+- or **paste the code** of the five tabs of the StreamElements editor (HTML, CSS, JS, Fields, Data).
 
-- `onWidgetLoad`, `onEventReceived`, `onSessionUpdate` ;
-- `SE_API` : `store` (gardé en local), `counters` (tes widgets Compteur, par nom), `sanitize`, `cheerFilter`,
-  `setField`, `getOverlayStatus`, `resumeQueue` ;
-- jQuery, préchargé comme chez StreamElements ;
-- les `{{champ}}` et `{champ}` remplacés par la valeur du réglage.
+Relais provides the same environment as StreamElements:
 
-Les « Fields » deviennent un panneau de réglages ; l'onglet **Code** permet de tout modifier.
+- `onWidgetLoad`, `onEventReceived`, `onSessionUpdate`;
+- `SE_API`: `store` (kept locally), `counters` (your Counter widgets, by name), `sanitize`, `cheerFilter`,
+  `setField`, `getOverlayStatus`, `resumeQueue`;
+- jQuery, preloaded like on StreamElements;
+- `{{field}}` and `{field}` replaced by the setting value.
 
-Limites :
+The "Fields" become a settings panel; the **Code** tab lets you edit everything.
 
-- les totaux « de la semaine », « du mois » et « depuis toujours » valent ceux de la session (Relais ne connaît
-  que ce qu'il a reçu) ;
-- les objectifs StreamElements (`*-goal`) valent 0 ;
-- un widget qui charge des ressources en ligne (polices Google, bibliothèques…) a besoin d'internet ;
-- les fonctions propres à StreamElements (bot, boutique, points de fidélité) ne sont pas disponibles.
+Limits:
 
-Par sécurité, ces widgets sont servis sur `http://localhost:…` : leur code n'a pas accès aux réglages de Relais
-(ni au mot de passe Streamer.bot).
+- "week", "month" and "all-time" totals equal the session ones (Relais only knows what it received);
+- StreamElements goals (`*-goal`) are 0;
+- a widget that loads online resources (Google fonts, libraries…) needs internet;
+- StreamElements-only features (bot, store, loyalty points) are not available.
 
-## Piloter Relais depuis Streamer.bot
+For safety, these widgets are served on `http://localhost:…`: their code cannot access Relais settings
+(nor the Streamer.bot password).
 
-Dans une action, ajoute la sous-action « Execute C# Code » :
+## Controlling Relais from Streamer.bot
+
+In an action, add the "Execute C# Code" sub-action:
 
 ```csharp
-CPH.WebsocketBroadcastJson("{\"kind\":\"follow\",\"user\":\"Lina\"}");                          // alerte
-CPH.WebsocketBroadcastJson("{\"kind\":\"counter\",\"name\":\"Morts\",\"delta\":1}");             // compteur +1
+CPH.WebsocketBroadcastJson("{\"kind\":\"follow\",\"user\":\"Lina\"}");                          // alert
+CPH.WebsocketBroadcastJson("{\"kind\":\"counter\",\"name\":\"Deaths\",\"delta\":1}");            // counter +1
 CPH.WebsocketBroadcastJson("{\"kind\":\"timer\",\"name\":\"Subathon\",\"action\":\"add\",\"seconds\":60}");
-CPH.WebsocketBroadcastJson("{\"kind\":\"goal\",\"name\":\"Objectif\",\"value\":42}");
-CPH.WebsocketBroadcastJson("{\"kind\":\"alert_skip\"}");                                        // passer l'alerte
+CPH.WebsocketBroadcastJson("{\"kind\":\"goal\",\"name\":\"Goal\",\"value\":42}");
+CPH.WebsocketBroadcastJson("{\"kind\":\"alert_skip\"}");                                        // skip the alert
 ```
 
-- `name` : le nom du widget dans Relais, sans tenir compte des majuscules. Tu peux aussi donner son identifiant dans `widget`.
-- Actions du minuteur : `start`, `pause`, `toggle`, `reset`, `add`, `set`.
-- Contrôles de session : `session_reset` (remet les totaux à zéro) et `recent_clear` (vide l'historique).
+- `name`: the widget name in Relais, case-insensitive. You can also give its id in `widget`.
+- Timer actions: `start`, `pause`, `toggle`, `reset`, `add`, `set`.
+- Session controls: `session_reset` (resets totals) and `recent_clear` (clears the history).
 
-## Données
+## Data
 
-`%APPDATA%\app.relais.overlays\` contient :
+`%APPDATA%\app.relais.overlays\` contains:
 
-- `config.json` : les widgets et les réglages ;
-- `state.json` : les compteurs, objectifs, minuteurs et l'historique ;
-- `media\` : tes images, sons et polices.
+- `config.json`: widgets and settings;
+- `state.json`: counters, goals, timers and history;
+- `media\`: your images, sounds and fonts.
 
-Les mises à jour n'y touchent pas.
+Updates don't touch it.
 
-## Compiler
+## Building
 
-Il faut Rust (rustup), Node.js et les outils C++ de Visual Studio.
+You need Rust (rustup), Node.js and the Visual Studio C++ build tools.
 
 ```powershell
 npm install
-npm run dev      # lance l'app en mode développement
-npm run build    # crée l'installateur dans src-tauri/target/release/bundle/nsis/
+npm run dev      # runs the app in development mode
+npm run build    # builds the installer into src-tauri/target/release/bundle/nsis/
 ```
 
-### Publier une version
+### Publishing a version
 
-1. Monte la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`.
-2. Lance `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Notes "Ce qui change"`.
+1. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
+2. Run `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Notes "What changed"`.
 
-Le script compile l'installateur, le signe pour les mises à jour, écrit `latest.json` et crée la release
-`vX.Y.Z` sur GitHub (avec `gh`). La clé de signature est dans `%USERPROFILE%\.tauri\relais-updater.key` :
-ne la publie jamais et garde-en une copie. Sans elle, les Relais installés ne pourront plus se mettre à jour.
+The script builds the installer, signs it for updates, writes `latest.json` and creates the `vX.Y.Z` release
+on GitHub (with `gh`). The signing key lives in `%USERPROFILE%\.tauri\relais-updater.key`:
+never publish it and keep a backup. Without it, installed copies of Relais can no longer update.
 
-Si la compilation échoue avec « LNK1104 », le chemin du projet est trop long pour Windows.
-Déplace le projet dans un dossier court, ou définis `CARGO_TARGET_DIR` vers un chemin court.
+If the build fails with "LNK1104", the project path is too long for Windows.
+Move the project to a short folder, or set `CARGO_TARGET_DIR` to a short path.
 
 ## Structure
 
-- `src-tauri/src/sb.rs` : client WebSocket Streamer.bot (authentification, abonnement, reconnexion).
-- `src-tauri/src/events.rs` : conversion des événements Streamer.bot dans un format commun, quelle que soit la plateforme.
-- `src-tauri/src/stats.rs` : état persistant (objectifs, compteurs, minuteurs, session, historique).
-- `src-tauri/src/server.rs` : serveur local (éditeur, widgets, médias, API, `/ws`).
-- `src-tauri/src/update.rs` : mises à jour automatiques (GitHub Releases).
-- `src-tauri/src/se.rs` et `web/static/se.js` : compatibilité avec les widgets StreamElements.
-- `web/editor/` : interface de l'éditeur.
-- `web/widgets/` et `web/static/` : widgets chargés par OBS/Meld (JavaScript pur, sans framework).
-- `src-tauri/installer/` : images de l'installateur (`sidebar.bmp` 164×314, `header.bmp` 150×57).
+- `src-tauri/src/sb.rs`: Streamer.bot WebSocket client (authentication, subscription, reconnection).
+- `src-tauri/src/events.rs`: converts Streamer.bot events into a common format, whatever the platform.
+- `src-tauri/src/stats.rs`: persistent state (goals, counters, timers, session, history).
+- `src-tauri/src/server.rs`: local server (editor, widgets, media, API, `/ws`).
+- `src-tauri/src/update.rs`: automatic updates (GitHub Releases).
+- `src-tauri/src/se.rs` and `web/static/se.js`: StreamElements widget compatibility.
+- `web/editor/`: editor interface (`i18n.js`: translations).
+- `web/widgets/` and `web/static/`: widgets loaded by OBS/Meld (plain JavaScript, no framework).
+- `src-tauri/installer/`: installer images (`sidebar.bmp` 164×314, `header.bmp` 150×57).
