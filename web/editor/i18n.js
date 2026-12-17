@@ -308,6 +308,7 @@ const EN = {
 
   // ----- objectif, liste, étiquette, compteur, minuteur
   'Objectif de follows': 'Follower goal',
+  'Compte': 'Counts',
   'Subs (tous types)': 'Subs (all types)',
   'Manuel / Streamer.bot': 'Manual / Streamer.bot',
   'Texte dans la barre': 'Text in the bar',

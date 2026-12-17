@@ -1413,9 +1413,9 @@ async function renderConnection() {
       h('li', {}, 'Le voyant passe au vert. Follows, subs, bits, raids, points et chat arrivent tout seuls.'))]),
     ...group('Piloter Relais depuis une action', [
       snippet('Déclencher une alerte', cs({ kind: 'follow', user: 'Lina' })),
-      snippet('Compteur +1 (par nom du widget)', cs({ kind: 'counter', name: 'Compteur', delta: 1 })),
-      snippet('Minuteur : ajouter 60 secondes', cs({ kind: 'timer', name: 'Minuteur', action: 'add', seconds: 60 })),
-      snippet('Objectif : fixer la valeur', cs({ kind: 'goal', name: 'Objectif', value: 42 })),
+      snippet('Compteur +1 (par nom du widget)', cs({ kind: 'counter', name: tr('Compteur'), delta: 1 })),
+      snippet('Minuteur : ajouter 60 secondes', cs({ kind: 'timer', name: tr('Minuteur'), action: 'add', seconds: 60 })),
+      snippet('Objectif : fixer la valeur', cs({ kind: 'goal', name: tr('Objectif'), value: 42 })),
       snippet('Passer l\'alerte en cours', cs({ kind: 'alert_skip' })),
     ], 'Ajoute une sous-action « Execute C# Code » dans ton action. « name » est le nom du widget dans Relais (ou son identifiant). Actions du minuteur : start, pause, toggle, reset, add, set.')));
   refreshConnStatus();

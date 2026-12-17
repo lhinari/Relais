@@ -1,9 +1,50 @@
-# Relais
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="128" alt="Relais">
+</p>
 
-[English](README.md) · **Français**
+<h1 align="center">Relais</h1>
 
-Gestionnaire local d'alertes et de widgets de stream pour Streamer.bot.
-Tout tourne sur ton PC : pas de compte, pas de cloud.
+<p align="center"><b>Alertes, chat et widgets pour Streamer.bot : 100 % en local, en Rust natif.</b></p>
+
+<p align="center">
+  <a href="https://github.com/lhinari/Relais/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/lhinari/Relais?style=flat&logo=github&label=Stars&color=0a7cff"></a>
+  <a href="https://github.com/lhinari/Relais/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/lhinari/Relais/total?style=flat&logo=github&label=Downloads&color=44cc11"></a>
+  <a href="https://github.com/lhinari/Relais/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lhinari/Relais?style=flat&label=Release&color=a84dff"></a>
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat&logo=windows&logoColor=white">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-native-b7410e?style=flat&logo=rust&logoColor=white">
+  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24c8db?style=flat&logo=tauri&logoColor=white">
+  <img alt="Streamer.bot" src="https://img.shields.io/badge/Streamer.bot-1.0%2B-ff3f8e?style=flat">
+</p>
+
+<p align="center">
+  <a href="https://github.com/lhinari/Relais/releases/latest"><img alt="Télécharger" src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Relais%20pour%20Windows-0a7cff?style=for-the-badge&logo=windows&logoColor=white&labelColor=555"></a>
+  <a href="https://streamer.bot"><img alt="Streamer.bot" src="https://img.shields.io/badge/Fonctionne%20avec-Streamer.bot-a84dff?style=for-the-badge&labelColor=555"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <b>Français</b></p>
+
+Relais se branche sur le serveur WebSocket de Streamer.bot et transforme ses événements en widgets pour OBS et Meld : boîte d'alertes avec file d'attente, chat, objectifs, compteurs, minuteur de subathon, derniers événements, étiquettes et ton propre code. Il fait aussi tourner les **widgets personnalisés StreamElements**, en local. Chaque widget est une URL à coller dans une source navigateur ; sa taille se règle dans ton logiciel de stream.
+
+Tout tourne sur ton PC : pas de compte, pas de cloud, rien qui tombe en panne quand un service en ligne lâche. L'app est un programme natif en Rust (Tauri 2) qui consomme environ 35 Mo de RAM, avec un éditeur visuel, un aperçu en direct, des boutons de test pour chaque événement et des mises à jour automatiques.
+
+<!-- Vidéo : sur github.com, modifie ce fichier et glisse promo/Relais-promo-FR-mobile.mp4 juste ici. -->
+
+## Captures
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/alerts.png" alt="Alertes : un style par événement, aperçu en direct"><br><sub>Alertes : un style par événement, aperçu en direct</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/themes.png" alt="Six thèmes, un clic"><br><sub>Six thèmes, un clic</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/chat.png" alt="Chat avec badges et emotes"><br><sub>Chat avec badges et emotes</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/goal.png" alt="Des objectifs qui avancent seuls"><br><sub>Des objectifs qui avancent seuls</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/streamelements.png" alt="Widgets StreamElements, importés en local"><br><sub>Widgets StreamElements, importés en local</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/activity.png" alt="Activité en direct depuis Streamer.bot"><br><sub>Activité en direct depuis Streamer.bot</sub></td>
+  </tr>
+</table>
 
 ## Installation
 

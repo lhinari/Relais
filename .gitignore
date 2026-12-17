@@ -5,3 +5,6 @@ src-tauri/target/
 # Clés de signature (ne jamais publier)
 *.key
 *.key.pub
+
+# Vidéos de démo (trop lourdes pour le dépôt)
+promo/
