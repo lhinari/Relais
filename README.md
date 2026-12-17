@@ -27,7 +27,7 @@ Relais plugs into the Streamer.bot WebSocket server and turns its events into wi
 
 Everything runs on your PC: no account, no cloud, nothing that goes down when an online service does. The app is a native Rust (Tauri 2) program that uses about 35 MB of RAM, with a visual editor, a live preview, test buttons for every event, and automatic updates.
 
-<!-- Video: on github.com, edit this file and drag promo/Relais-promo-EN-mobile.mp4 right here. -->
+https://github.com/user-attachments/assets/3a80d724-781f-4e5a-acd7-192e38d0a99f
 
 ## Screenshots
 
