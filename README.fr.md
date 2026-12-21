@@ -56,6 +56,10 @@ Télécharge `Relais_x.y.z_x64-setup.exe` dans les [Releases](https://github.com
 et lance-le. L'app n'est pas signée, donc Windows SmartScreen affiche un avertissement bleu : clique sur
 **Informations complémentaires**, puis **Exécuter quand même**.
 
+L'installateur te guide ensuite : langue, options (raccourci sur le Bureau, lancement avec Windows), et c'est prêt.
+Pas besoin de droits administrateur. Pour retirer Relais, passe par **Applications installées** dans les paramètres
+de Windows : tes widgets et tes réglages sont gardés, sauf si tu choisis de les supprimer.
+
 ### Mises à jour
 
 Depuis la 1.3.0, Relais vérifie tout seul s'il existe une nouvelle version au lancement. Un bandeau
@@ -67,7 +71,6 @@ pour avoir les nouveautés en avance (avec parfois un bug). Relais peut aussi in
 Si tu reviens au canal Stable, tu gardes la bêta installée jusqu'à la prochaine version stable.
 
 Les versions 1.2.0 et plus anciennes n'ont pas cette fonction : installe une fois la 1.3.0 à la main.
-Si l'installateur propose de désinstaller l'ancienne version, choisis « Ne pas désinstaller ».
 
 ## Démarrage rapide
 
@@ -197,7 +200,7 @@ Il faut Rust (rustup), Node.js et les outils C++ de Visual Studio.
 ```powershell
 npm install
 npm run dev      # lance l'app en mode développement
-npm run build    # crée l'installateur dans src-tauri/target/release/bundle/nsis/
+npm run build    # crée l'installateur dans dist/ (demande la clé de signature)
 ```
 
 ### Publier une version
@@ -227,4 +230,5 @@ Déplace le projet dans un dossier court, ou définis `CARGO_TARGET_DIR` vers un
 - `web/editor/presets.js` : styles, bibliothèque et packs.
 - `web/static/` : widgets chargés par OBS/Meld (JavaScript pur, sans framework) et polices libres fournies
   (licences dans `web/static/fonts/licenses/`).
-- `src-tauri/installer/` : images de l'installateur (`sidebar.bmp` 164×314, `header.bmp` 150×57).
+- `src-tauri/setup/` : fenêtres d'installation et de désinstallation (`page.html`). Elles lancent l'installateur NSIS en silence.
+- `src-tauri/installer/` : images et script de l'installateur NSIS, utilisé par les mises à jour et en secours sans WebView2.

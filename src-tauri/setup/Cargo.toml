@@ -1,0 +1,28 @@
+[package]
+name = "relais-setup"
+version = "0.1.0"
+description = "Fenêtres d'installation et de désinstallation de Relais"
+edition = "2021"
+
+[features]
+# Active l'installateur (voir scripts/build.ps1). Sans elle, seule la bibliothèque est compilée :
+# Relais s'en sert pour sa fenêtre de désinstallation.
+installer = ["dep:tauri-winres"]
+
+[lib]
+name = "relais_setup"
+
+[[bin]]
+name = "relais-setup"
+path = "src/main.rs"
+required-features = ["installer"]
+
+[build-dependencies]
+tauri-winres = { version = "0.3", optional = true }
+
+[dependencies]
+serde_json = "1"
+sys-locale = "0.3"
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+winreg = "0.56"
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }

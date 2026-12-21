@@ -56,6 +56,10 @@ Download `Relais_x.y.z_x64-setup.exe` from the [Releases](https://github.com/lhi
 and run it. The app is not code-signed, so Windows SmartScreen shows a blue warning: click
 **More info**, then **Run anyway**.
 
+The installer then guides you: language, options (desktop shortcut, start with Windows), and you are ready to go.
+No administrator rights needed. To remove Relais, use **Installed apps** in Windows Settings: your widgets and
+settings are kept unless you choose to delete them.
+
 ### Updates
 
 Since 1.3.0, Relais checks for a new version on launch. A "Relais x.y.z available" banner then appears at the
@@ -67,7 +71,6 @@ features early (with the occasional bug). You can also let Relais install update
 If you go back to Stable, you keep the installed beta until the next stable version.
 
 Versions 1.2.0 and older don't have this feature: install 1.3.0 or later once by hand.
-If the installer offers to uninstall the old version, choose "Do not uninstall".
 
 ## Quick start
 
@@ -194,7 +197,7 @@ You need Rust (rustup), Node.js and the Visual Studio C++ build tools.
 ```powershell
 npm install
 npm run dev      # runs the app in development mode
-npm run build    # builds the installer into src-tauri/target/release/bundle/nsis/
+npm run build    # builds the installer into dist/ (needs the update signing key)
 ```
 
 ### Publishing a version
@@ -224,4 +227,5 @@ Move the project to a short folder, or set `CARGO_TARGET_DIR` to a short path.
 - `web/editor/presets.js`: styles, library and packs.
 - `web/static/`: widgets loaded by OBS/Meld (plain JavaScript, no framework) and bundled open-source fonts
   (licenses in `web/static/fonts/licenses/`).
-- `src-tauri/installer/`: installer images (`sidebar.bmp` 164×314, `header.bmp` 150×57).
+- `src-tauri/setup/`: installer and uninstaller windows (`page.html`). They run the NSIS installer silently.
+- `src-tauri/installer/`: NSIS installer images and hook, used for updates and as a fallback without WebView2.

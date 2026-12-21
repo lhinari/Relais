@@ -1,0 +1,207 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+:root { color-scheme: light dark; --win: #ececee; --panel: #ffffff; --line: rgba(0,0,0,.12); --text: #1d1d1f; --dim: #636368; --accent: #7347f5; --hover: rgba(0,0,0,.05); --btn: #ffffff; --red: #d92d20; --track: rgba(0,0,0,.12); --off: rgba(0,0,0,.18); }
+@media (prefers-color-scheme: dark) { :root { --win: #242426; --panel: #1b1b1d; --line: rgba(255,255,255,.11); --text: #f5f5f7; --dim: #a1a1a6; --accent: #7e55fa; --hover: rgba(255,255,255,.06); --btn: #3a3a3d; --red: #d9342b; --track: rgba(255,255,255,.14); --off: rgba(255,255,255,.2); } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--win); color: var(--text); font: 13.5px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; grid-template: 40px minmax(0, 1fr) / 232px 1fr; user-select: none; cursor: default; }
+header { grid-column: 1 / -1; display: flex; align-items: center; position: relative; }
+header b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 600; pointer-events: none; }
+.lights { display: flex; gap: 8px; padding-left: 14px; z-index: 1; }
+.lights button { width: 13px; height: 13px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #ff5f57; }
+.lights svg { width: 7px; height: 7px; opacity: 0; stroke: rgba(0,0,0,.62); stroke-width: 1.6; fill: none; stroke-linecap: round; }
+.lights:hover svg, .lights button:focus-visible svg { opacity: 1; }
+.lights .min { background: #febc2e; }
+.lights .no, .busy .lights .x { background: var(--off); }
+aside { padding: 26px 22px; }
+.logo { display: block; width: 72px; height: 72px; margin: 0 auto 34px; }
+.logo svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 10px rgba(80,40,200,.35)); }
+ol { list-style: none; margin: 0; padding: 0; }
+ol li { display: flex; align-items: center; gap: 12px; height: 31px; color: var(--dim); }
+ol li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .75; }
+ol li.done::before { background: var(--dim); }
+ol li.on { color: var(--text); font-weight: 600; }
+ol li.on::before { background: var(--accent); border-color: var(--accent); opacity: 1; }
+main { padding: 6px 20px 18px 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.panel { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 30px 32px; overflow: auto; min-height: 0; }
+h1 { font: 650 23px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; margin: 0 0 12px; outline: none !important; }
+p { margin: 0 0 12px; color: var(--dim); }
+p.lead { color: var(--text); }
+ul { margin: 0 0 14px; padding: 0; list-style: none; }
+ul li { padding: 5px 0 5px 24px; position: relative; }
+ul li::before { content: ""; position: absolute; left: 3px; top: 10px; width: 9px; height: 5px; border: solid var(--accent); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.langs { display: grid; gap: 4px; margin-top: 18px; }
+.langs button { all: unset; display: flex; justify-content: space-between; align-items: center; padding: 9px 13px; border-radius: 8px; font-weight: 600; }
+.langs button:hover { background: var(--hover); }
+.langs button[aria-checked=true] { background: var(--accent); color: #fff; }
+.langs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.langs [aria-checked=true] svg { visibility: visible; }
+.group { border: 1px solid var(--line); border-radius: 10px; margin: 18px 0; }
+.row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row > span { flex: 1; min-width: 0; font-weight: 600; }
+.row small { display: block; font-weight: 400; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+.sw { appearance: none; width: 38px; height: 23px; border-radius: 99px; background: var(--off); margin: 0; position: relative; transition: background .2s; flex: none; }
+.sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 19px; height: 19px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+.sw:checked { background: #34c759; }
+.sw:checked::after { transform: translateX(15px); }
+.sw.warn:checked { background: var(--red); }
+footer { display: flex; justify-content: flex-end; gap: 10px; min-height: 32px; }
+footer button { font: inherit; font-weight: 600; min-width: 112px; height: 32px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--btn); color: var(--text); }
+footer button:hover { filter: brightness(1.08); }
+footer button:active { filter: brightness(.92); }
+footer button.main { background: var(--accent); border-color: transparent; color: #fff; }
+footer button.red { background: var(--red); border-color: transparent; color: #fff; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent) !important; outline-offset: 2px; }
+.center { height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; }
+.center p { max-width: 380px; }
+.bar { width: 340px; height: 6px; border-radius: 9px; background: var(--track); overflow: hidden; margin: 14px 0 16px; }
+.bar i { display: block; height: 100%; width: 34%; border-radius: 9px; background: var(--accent); animation: go 1.4s cubic-bezier(.5,0,.5,1) infinite; }
+@keyframes go { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.badge { width: 74px; height: 74px; border-radius: 50%; background: #34c759; display: grid; place-items: center; margin-bottom: 18px; }
+.badge svg { width: 38px; height: 38px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; animation: draw .5s .1s both; }
+.badge.bad { background: var(--red); }
+@keyframes draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .bar i { animation-duration: 4s; } .badge svg { animation: none; } .sw, .sw::after { transition: none; } }
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="lights">
+    <button class="x" id="x"><svg viewBox="0 0 8 8"><path d="M1.5 1.5l5 5M6.5 1.5l-5 5"/></svg></button>
+    <button class="min" id="min"><svg viewBox="0 0 8 8"><path d="M1 4h6"/></svg></button>
+    <button class="no" disabled aria-hidden="true"></button>
+  </div>
+  <b id="title"></b>
+</header>
+<aside><span class="logo" aria-hidden="true"><!--ICON--></span><ol id="steps"></ol></aside>
+<main><section class="panel" id="panel" aria-live="polite"></section><footer id="foot"></footer></main>
+<script>
+const B = window.BOOT, NAME = '__NAME__';
+const send = (cmd, more) => window.ipc.postMessage(JSON.stringify({ cmd, ...more }));
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+const T = {
+  fr: {
+    iTitle: 'Installer ' + NAME, uTitle: 'Désinstaller ' + NAME, close: 'Fermer', min: 'Réduire', next: 'Continuer', back: 'Retour', cancel: 'Annuler',
+    sLang: 'Langue', sIntro: 'Introduction', sType: 'Options', sRun: 'Installation', sEnd: 'Résumé',
+    langH: 'Choisis une langue', langP: 'L\'installateur et ' + NAME + ' utiliseront cette langue. Tu pourras la changer plus tard dans Réglages > Langue.',
+    introH: 'Bienvenue dans ' + NAME, introP: 'Alertes, chat et widgets pour ton live, reliés à Streamer.bot.',
+    intro: ['Tout reste sur ton PC : pas de compte, pas de cloud', 'Une bibliothèque de widgets prêts à l\'emploi', 'Compatible avec OBS et Meld'],
+    ver: v => 'Tu vas installer la version ' + v + '.',
+    upH: 'Mettre à jour ' + NAME, upP: (a, b) => a === b ? 'La version ' + b + ' est déjà installée. Tu peux la réinstaller.' : 'La version ' + a + ' sera remplacée par la ' + b + '.',
+    up: ['Tes widgets, tes médias et tes réglages sont conservés', 'Les adresses dans OBS et Meld ne changent pas'],
+    upWarn: NAME + ' se fermera pendant l\'installation : évite de le faire en plein live.',
+    typeH: 'Options d\'installation', typeP: 'Pas besoin de droits administrateur.',
+    where: 'Emplacement', desk: 'Raccourci sur le Bureau', auto: 'Lancer avec Windows', autoP: NAME + ' démarre réduit près de l\'horloge',
+    install: 'Installer', runH: 'Installation en cours', runP: 'Cela prend quelques secondes.',
+    endH: NAME + ' est installé', endP: 'Pour commencer, active le serveur WebSocket dans Streamer.bot, puis choisis un widget dans la Bibliothèque.',
+    upEndH: NAME + ' est à jour', upEndP: 'Tes widgets et tes réglages t\'attendent.', open: 'Ouvrir ' + NAME,
+    badH: 'L\'installation a échoué', badP: 'Ferme ' + NAME + ' s\'il est ouvert, puis réessaie.', retry: 'Réessayer',
+    uConf: 'Confirmation', uRun: 'Désinstallation', uH: 'Désinstaller ' + NAME + ' ?', uP: NAME + ' se fermera et tes widgets disparaîtront d\'OBS et de Meld.',
+    keepP: 'Tes widgets et tes réglages restent sur ton PC, pour les retrouver si tu réinstalles ' + NAME + '.',
+    data: 'Supprimer aussi mes données', dataP: 'Widgets, réglages, images et sons. Impossible à annuler.',
+    un: 'Désinstaller', uRunH: 'Désinstallation en cours', uEndH: NAME + ' est désinstallé', uEndP: 'Merci de l\'avoir utilisé. À bientôt !', kept: 'Tes widgets et tes réglages ont été gardés.', gone: 'Tes données ont été supprimées.',
+    uBadH: 'La désinstallation a échoué',
+  },
+  en: {
+    iTitle: 'Install ' + NAME, uTitle: 'Uninstall ' + NAME, close: 'Close', min: 'Minimize', next: 'Continue', back: 'Back', cancel: 'Cancel',
+    sLang: 'Language', sIntro: 'Introduction', sType: 'Options', sRun: 'Installation', sEnd: 'Summary',
+    langH: 'Choose a language', langP: 'The installer and ' + NAME + ' will use this language. You can change it later in Settings > Language.',
+    introH: 'Welcome to ' + NAME, introP: 'Alerts, chat and widgets for your stream, connected to Streamer.bot.',
+    intro: ['Everything stays on your PC: no account, no cloud', 'A library of ready-made widgets', 'Works with OBS and Meld'],
+    ver: v => 'You are about to install version ' + v + '.',
+    upH: 'Update ' + NAME, upP: (a, b) => a === b ? 'Version ' + b + ' is already installed. You can install it again.' : 'Version ' + a + ' will be replaced with ' + b + '.',
+    up: ['Your widgets, media and settings are kept', 'Addresses in OBS and Meld stay the same'],
+    upWarn: NAME + ' will close during the installation, so avoid doing this mid-stream.',
+    typeH: 'Installation options', typeP: 'No administrator rights needed.',
+    where: 'Location', desk: 'Desktop shortcut', auto: 'Start with Windows', autoP: NAME + ' starts minimized near the clock',
+    install: 'Install', runH: 'Installing', runP: 'This takes a few seconds.',
+    endH: NAME + ' is installed', endP: 'To get started, turn on the WebSocket server in Streamer.bot, then pick a widget in the Library.',
+    upEndH: NAME + ' is up to date', upEndP: 'Your widgets and settings are right where you left them.', open: 'Open ' + NAME,
+    badH: 'The installation failed', badP: 'Close ' + NAME + ' if it is open, then try again.', retry: 'Try again',
+    uConf: 'Confirmation', uRun: 'Uninstallation', uH: 'Uninstall ' + NAME + '?', uP: NAME + ' will close and your widgets will disappear from OBS and Meld.',
+    keepP: 'Your widgets and settings stay on your PC, ready if you install ' + NAME + ' again.',
+    data: 'Also delete my data', dataP: 'Widgets, settings, images and sounds. This can\'t be undone.',
+    un: 'Uninstall', uRunH: 'Uninstalling', uEndH: NAME + ' is uninstalled', uEndP: 'Thanks for using it. See you soon!', kept: 'Your widgets and settings were kept.', gone: 'Your data was deleted.',
+    uBadH: 'The uninstallation failed',
+  },
+};
+const S = { lang: B.lang, desktop: B.desktop, autostart: B.autostart, data: false, i: 0, result: null };
+const inst = B.mode === 'install', RUN = inst ? 3 : 1;
+const CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+const row = (id, title, sub, cls) => `<label class="row"><span>${title}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" role="switch" class="sw ${cls || ''}" data-k="${id}" ${S[id] ? 'checked' : ''}></label>`;
+const list = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+const busyPage = (h, p) => `<div class="center"><h1 tabindex="-1">${h}</h1><div class="bar"><i></i></div><p>${p}</p></div>`;
+const endPage = (ok, h, p) => `<div class="center"><div class="badge ${ok ? '' : 'bad'}"><svg viewBox="0 0 24 24"><path d="${ok ? 'M5 12.5 10 17.5 19 7' : 'M7 7l10 10M17 7 7 17'}"/></svg></div><h1 tabindex="-1">${h}</h1>${p}</div>`;
+const failed = (t, h) => endPage(false, h, `<p>${t.badP}</p><p><small>${esc(S.result.error)}</small></p>`);
+const failFoot = t => [[t.close, '', close], [t.retry, 'main', run]];
+
+const PAGES = inst ? [
+  { step: 'sLang', foot: t => [[t.next, 'main', next]],
+    html: t => `<h1 tabindex="-1">${t.langH}</h1><p>${t.langP}</p><div class="langs" role="radiogroup">${[['en', 'English'], ['fr', 'Français']].map(([k, n]) => `<button role="radio" aria-checked="${k === S.lang}" data-lang="${k}">${n}${CHECK}</button>`).join('')}</div>` },
+  { step: 'sIntro', foot: t => [[t.back, '', back], [t.next, 'main', next]],
+    html: t => B.installed
+      ? `<h1 tabindex="-1">${t.upH}</h1><p class="lead">${esc(t.upP(B.installed, B.version))}</p>${list(t.up)}<p>${t.upWarn}</p>`
+      : `<h1 tabindex="-1">${t.introH}</h1><p class="lead">${t.introP}</p>${list(t.intro)}<p>${esc(t.ver(B.version))}</p>` },
+  { step: 'sType', foot: t => [[t.back, '', back], [t.install, 'main', run]],
+    html: t => `<h1 tabindex="-1">${t.typeH}</h1><p>${t.typeP}</p><div class="group">${row('desktop', t.desk)}${row('autostart', t.auto, t.autoP)}</div><div class="group"><div class="row"><span>${t.where}<small>${esc(B.dir)}</small></span></div></div>` },
+  { step: 'sRun', foot: () => [], html: t => busyPage(t.runH, t.runP) },
+  { step: 'sEnd', foot: t => S.result.ok ? [[t.close, '', close], [t.open, 'main', () => send('open')]] : failFoot(t),
+    html: t => !S.result.ok ? failed(t, t.badH) : B.installed ? endPage(true, t.upEndH, `<p>${t.upEndP}</p>`) : endPage(true, t.endH, `<p>${t.endP}</p>`) },
+] : [
+  { step: 'uConf', foot: t => [[t.cancel, '', close], [t.un, 'red', run]],
+    html: t => `<h1 tabindex="-1">${t.uH}</h1><p class="lead">${t.uP}</p><p>${t.keepP}</p><div class="group">${row('data', t.data, t.dataP, 'warn')}</div>` },
+  { step: 'uRun', foot: () => [], html: t => busyPage(t.uRunH, t.runP) },
+  { step: 'sEnd', foot: t => S.result.ok ? [[t.close, 'main', close]] : failFoot(t),
+    html: t => S.result.ok ? endPage(true, t.uEndH, `<p>${t.uEndP}</p><p>${S.data ? t.gone : t.kept}</p>`) : failed(t, t.uBadH) },
+];
+
+function draw(focus) {
+  const t = T[S.lang], page = PAGES[S.i], title = inst ? t.iTitle : t.uTitle;
+  document.documentElement.lang = S.lang;
+  document.body.classList.toggle('busy', S.i === RUN);
+  $('title').textContent = title;
+  send('title', { title });
+  $('x').title = $('x').ariaLabel = t.close;
+  $('min').title = $('min').ariaLabel = t.min;
+  $('x').disabled = S.i === RUN;
+  $('steps').innerHTML = PAGES.map((p, i) => `<li class="${i === S.i ? 'on' : i < S.i ? 'done' : ''}" ${i === S.i ? 'aria-current="step"' : ''}>${t[p.step]}</li>`).join('');
+  $('panel').innerHTML = page.html(t);
+  $('panel').scrollTop = 0;
+  $('foot').replaceChildren(...page.foot(t).map(([label, cls, fn]) => {
+    const b = document.createElement('button');
+    b.textContent = label; b.className = cls; b.onclick = fn;
+    return b;
+  }));
+  if (focus) $('panel').querySelector('h1').focus();
+}
+function next() { S.i++; draw(true); }
+function back() { S.i--; draw(true); }
+function close() { if (S.i !== RUN) send('close'); }
+function run() { S.i = RUN; draw(true); send('run', { desktop: S.desktop, autostart: S.autostart, lang: S.lang, data: S.data }); }
+// Court délai : sans lui, la page « en cours » ne ferait que clignoter.
+window.finished = r => { S.result = r; setTimeout(() => { S.i = RUN + 1; draw(true); }, 700); };
+
+$('panel').addEventListener('click', e => {
+  const b = e.target.closest('[data-lang]');
+  if (b) { S.lang = b.dataset.lang; draw(); $('panel').querySelector(`[data-lang=${S.lang}]`).focus(); }
+});
+$('panel').addEventListener('change', e => { if (e.target.dataset.k) S[e.target.dataset.k] = e.target.checked; });
+$('x').onclick = close;
+$('min').onclick = () => send('min');
+$('top').addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('button')) send('drag'); });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') close();
+  // Entrée valide l'action principale, sauf la désinstallation, qui demande un vrai clic.
+  if (e.key === 'Enter' && !e.target.closest('button')) $('foot').querySelector('.main')?.click();
+});
+draw();
+setTimeout(() => send('ready'), 50);
+</script>
+</body>
+</html>

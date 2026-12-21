@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Relais",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "identifier": "app.relais.overlays",
   "build": {
     "frontendDist": "../boot"
@@ -42,7 +42,8 @@
         "installerIcon": "icons/icon.ico",
         "headerImage": "installer/header.bmp",
         "sidebarImage": "installer/sidebar.bmp",
-        "startMenuFolder": "Relais"
+        "startMenuFolder": "Relais",
+        "installerHooks": "installer/hooks.nsh"
       }
     },
     "createUpdaterArtifacts": true
@@ -54,7 +55,7 @@
         "https://github.com/lhinari/Relais/releases/latest/download/latest.json"
       ],
       "windows": {
-        "installMode": "passive"
+        "installMode": "quiet"
       }
     }
   }
