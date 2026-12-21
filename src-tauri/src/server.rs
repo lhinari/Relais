@@ -54,6 +54,26 @@ fn asset(path: &str) -> Response {
     }
 }
 
+/// Types de widgets intégrés ("custom" = code de l'utilisateur, servi à part).
+const KINDS: &[&str] = &[
+    "alerts", "chat", "goal", "eventlist", "label", "counter", "timer", "credits", "leaderboard", "giveaway", "poll",
+    "wheel", "boss", "emotes", "ticker", "clock", "socials", "welcome", "ambience", "scene", "frame",
+];
+
+/// Page d'un widget intégré : une coquille vide et le script de son type.
+fn builtin_page(kind: &str) -> Response {
+    if !KINDS.contains(&kind) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let v = env!("CARGO_PKG_VERSION");
+    let html = format!(
+        "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Relais · {kind}</title>\n\
+<link rel=\"stylesheet\" href=\"/static/fonts.css?v={v}\">\n<link rel=\"stylesheet\" href=\"/static/widget.css?v={v}\">\n</head>\n\
+<body data-kind=\"{kind}\">\n<div id=\"root\"></div>\n<script type=\"module\" src=\"/static/{kind}.js?v={v}\"></script>\n</body>\n</html>"
+    );
+    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], html).into_response()
+}
+
 pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
     let media = ServeDir::new(&state.media_dir);
     let app = Router::new()
@@ -61,6 +81,8 @@ pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
         .route("/editor/{*path}", get(|Path(p): Path<String>| async move { asset(&format!("editor/{p}")) }))
         .route("/static/{*path}", get(|Path(p): Path<String>| async move { asset(&format!("static/{p}")) }))
         .route("/w/{id}", get(widget_page))
+        // Démonstration animée d'un widget (bibliothèque, thèmes) : aucun réglage enregistré.
+        .route("/demo/{kind}", get(|Path(k): Path<String>| async move { builtin_page(&k) }))
         .route("/ws", get(ws_handler))
         .route("/api/status", get(status))
         .route("/api/update", get(update_status).post(update_check))
@@ -78,6 +100,8 @@ pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
         .route("/api/media/{name}", post(media_upload).delete(media_delete))
         .route("/api/autostart", get(autostart_get).put(autostart_put))
         .route("/api/lang", put(lang_put))
+        .route("/api/channel", put(channel_put))
+        .route("/api/people", get(people_get))
         .route("/api/import/zip", post(import_zip))
         .route("/api/se/button", post(se_button))
         .nest_service("/media", media)
@@ -141,7 +165,7 @@ async fn widget_page(State(st): St, Path(id): Path<String>, Query(q): Query<Page
         return Redirect::temporary(&format!("http://{target}:{}/w/{id}{qs}", st.port)).into_response();
     }
     if !custom {
-        return asset(&format!("widgets/{}.html", w.kind));
+        return builtin_page(&w.kind);
     }
     let state = if preview { st.preview.read().await.to_json() } else { st.store.read().await.to_json() };
     let kv = json!(st.store.read().await.kv);
@@ -265,12 +289,39 @@ async fn lang_put(State(st): St, Json(b): Json<LangBody>) -> Json<Value> {
     Json(json!({ "lang": lang, "effective": eff }))
 }
 
+/// Installation automatique et canal (stable ou bêta). Un changement de canal cherche tout de suite.
+async fn channel_put(State(st): St, Json(b): Json<Value>) -> Json<Value> {
+    let channel = b.get("channel").and_then(Value::as_str);
+    {
+        let mut cfg = st.cfg.write().await;
+        if let Some(c) = channel {
+            cfg.channel = if c == "beta" { "beta" } else { "stable" }.into();
+        }
+        if let Some(a) = b.get("autoUpdate").and_then(Value::as_bool) {
+            cfg.auto_update = a;
+        }
+    }
+    st.save().await;
+    if channel.is_none() {
+        return Json(crate::update::last(&st).await);
+    }
+    Json(crate::update::check(&st).await)
+}
+
+/// Participants de la session (générique de fin, classements).
+async fn people_get(State(st): St, Query(q): Query<StateQuery>) -> Json<Vec<crate::stats::Person>> {
+    let store = if q.preview == Some(1) { &st.preview } else { &st.store };
+    Json(store.read().await.people.values().cloned().collect())
+}
+
 async fn status(State(st): St) -> Json<Value> {
     Json(json!({
         "sb": *st.sb_status.read().await,
         "port": st.port,
         "configuredPort": st.cfg.read().await.port,
         "lang": st.cfg.read().await.lang,
+        "channel": st.cfg.read().await.channel,
+        "autoUpdate": st.cfg.read().await.auto_update,
         "version": env!("CARGO_PKG_VERSION"),
         "mediaDir": st.media_dir,
     }))
@@ -299,7 +350,7 @@ struct NewWidget {
 }
 
 async fn widget_create(State(st): St, Json(body): Json<NewWidget>) -> Result<Json<Widget>, StatusCode> {
-    if !matches!(body.kind.as_str(), "alerts" | "chat" | "goal" | "eventlist" | "label" | "counter" | "timer" | "custom") {
+    if body.kind != "custom" && !KINDS.contains(&body.kind.as_str()) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let w = Widget {

@@ -1,6 +1,7 @@
 import { ALERT_KINDS, LABEL_SOURCES, withDefaults } from '/static/defaults.js';
 import { icon, iconEl } from '/editor/icons.js';
-import { themesFor, applyTheme, THEMES } from '/editor/presets.js';
+import { themesFor, applyTheme, STYLES, GOAL_BARS, CATEGORIES, LIBRARY, PACKS, packSettings, build } from '/editor/presets.js';
+import { BRANDS } from '/static/brands.js';
 import { tr, trDeep, trCode, setLang, lang, LANGS, chosenLang } from '/editor/i18n.js';
 
 // =================================================================== outils
@@ -111,7 +112,22 @@ const KINDS = {
   counter:   { label: 'Compteur', icon: 'hash', color: '#32ade6', desc: 'Morts, victoires, câlins… que tu incrémentes à la main ou via Streamer.bot.', size: '500 × 100', preview: '500x100' },
   timer:     { label: 'Minuteur', icon: 'timer', color: '#bf5af2', desc: 'Compte à rebours, avec mode subathon qui ajoute du temps.', size: '500 × 140', preview: '500x140' },
   custom:    { label: 'Personnalisé', icon: 'code', color: '#a2845e', desc: 'Ton propre HTML/CSS/JS, compatible avec les widgets StreamElements.', size: 'au choix', preview: '1920x1080' },
+  credits:   { label: 'Générique de fin', icon: 'film', color: '#af52de', desc: 'Remercie tous ceux qui ont participé au live.', size: '1920 × 1080', preview: '1920x1080' },
+  leaderboard: { label: 'Classement', icon: 'trophy', color: '#e0a100', desc: 'Les plus actifs de la session.', size: '500 × 400', preview: '500x400' },
+  giveaway:  { label: 'Giveaway', icon: 'gift', color: '#ff2d92', desc: 'Inscription par le chat et tirage animé.', size: '640 × 400', preview: '640x400' },
+  poll:      { label: 'Sondage', icon: 'poll', color: '#0a84ff', desc: 'Le chat vote avec un chiffre.', size: '640 × 480', preview: '640x480' },
+  wheel:     { label: 'Roue', icon: 'wheel', color: '#ff6b22', desc: 'Une roue à lancer à la main ou avec tes points de chaîne.', size: '700 × 700', preview: '700x700' },
+  boss:      { label: 'Boss', icon: 'boss', color: '#ff375f', desc: 'Le chat le tape avec ses follows, subs et bits.', size: '500 × 500', preview: '500x500' },
+  emotes:    { label: 'Pluie d\'emotes', icon: 'smile', color: '#30b0a0', desc: 'Les emotes du chat envahissent l\'écran.', size: '1920 × 1080', preview: '1920x1080' },
+  ticker:    { label: 'Bandeau défilant', icon: 'ticker', color: '#5e5ce6', desc: 'Tes messages et les derniers noms défilent.', size: '1920 × 60', preview: '1920x60' },
+  clock:     { label: 'Horloge', icon: 'clock', color: '#636366', desc: 'L\'heure, la date ou la durée du live.', size: '500 × 120', preview: '500x120' },
+  socials:   { label: 'Réseaux sociaux', icon: 'share', color: '#0a84ff', desc: 'Tes liens, en rotation ou en liste.', size: '500 × 100', preview: '500x100' },
+  welcome:   { label: 'Bienvenue', icon: 'hand', color: '#34a853', desc: 'Salue chaque personne à son premier message.', size: '600 × 240', preview: '600x240' },
+  ambience:  { label: 'Ambiance', icon: 'snow', color: '#32ade6', desc: 'Neige, pétales, cœurs… par-dessus ta scène.', size: '1920 × 1080', preview: '1920x1080' },
+  scene:     { label: 'Scène', icon: 'screen', color: '#bf5af2', desc: 'Écrans de début, de pause et de fin.', size: '1920 × 1080', preview: '1920x1080' },
+  frame:     { label: 'Cadre de caméra', icon: 'frame', color: '#ff9f0a', desc: 'Un contour animé pour ta webcam ou ton avatar.', size: '800 × 600', preview: '800x600' },
 };
+const LIB_PAGE = { label: 'Bibliothèque', icon: 'library', color: '#7c5cff' };
 const PAGES = {
   activity: { label: 'Activité', icon: 'pulse', color: '#ff3b30' },
   media: { label: 'Médiathèque', icon: 'photo', color: '#ffb300' },
@@ -189,6 +205,41 @@ function updateCellContent() {
   ];
 }
 
+/** Mises à jour : canal, installation automatique, recherche. */
+function updateGroup() {
+  const save = body => api('/api/channel', 'PUT', body);
+  const seg = h('div.segmented');
+  const note = h('div.group-foot');
+  const draw = () => {
+    seg.replaceChildren(...[['stable', 'Stable'], ['beta', 'Bêta']].map(([v, l]) => h(`button${app.channel === v ? '.on' : ''}`, {
+      onclick: async () => {
+        if (app.channel === v) return;
+        if (v === 'beta' && !await confirmSheet('Passer au canal bêta ?', 'Tu recevras les nouveautés en avance, mais une bêta peut contenir des bugs. Évite d\'en installer une juste avant un live. Tu pourras revenir au canal stable quand tu veux.', 'Passer en bêta', false)) return;
+        app.channel = v;
+        app.update = { ...app.update, state: 'checking' };
+        draw(); refreshUpdateCell();
+        setUpdate(await save({ channel: v }).catch(() => ({ state: 'error' })));
+      },
+    }, l)));
+    note.textContent = tr(app.channel === 'beta'
+      ? 'Bêta : les nouveautés en avance, avec parfois des bugs. Une version stable plus récente t\'est aussi proposée.'
+      : app.version.includes('-') ? 'Tu gardes la bêta installée jusqu\'à la prochaine version stable.' : 'Stable : les versions terminées et testées.');
+  };
+  draw();
+  return [
+    ...group('Mises à jour', [
+      h('div.cell', { id: 'update-cell' }, ...updateCellContent().filter(Boolean)),
+      h('div.cell', {}, h('div.lbl', {}, 'Canal de mise à jour'), h('div.ctl', {}, seg)),
+      h('div.cell', {}, h('div.lbl', {}, 'Installer automatiquement', h('small', {}, 'Au lancement de Relais seulement, jamais pendant que tu t\'en sers')),
+        h('div.ctl', {}, h('label.switch', {}, h('input', {
+          type: 'checkbox', checked: app.autoUpdate,
+          onchange: async e => { app.autoUpdate = e.target.checked; await save({ autoUpdate: app.autoUpdate }).catch(() => hud('Impossible de modifier ce réglage', false)); },
+        }), h('span')))),
+    ]),
+    note,
+  ];
+}
+
 function refreshUpdateCell() {
   const c = document.getElementById('update-cell');
   if (c) c.replaceChildren(...updateCellContent().filter(Boolean));
@@ -199,9 +250,10 @@ function renderSidebar() {
   const route = location.hash;
   const item = (href, info, name, meta) => h(`a.item${route === href ? '.active' : ''}`, { href }, tile(info), h('span.name', {}, name), meta && h('span.meta', {}, meta));
   $('#sidebar').replaceChildren(
-    h('div.app-title', {}, h('div.app-icon', {}, icon('logo')), h('b', {}, 'Relais')),
-    h('div.side-label', {}, 'Widgets',
-      h('button.btn.plain.icon.sm', { title: 'Nouveau widget', onclick: newWidgetSheet }, icon('plus'))),
+    h('div.app-title', {}, h('div.app-icon', {}, icon('logo')), h('b', {}, 'Relais'), app.version.includes('-') && h('span.beta-tag', {}, 'Bêta')),
+    item('#/library', LIB_PAGE, LIB_PAGE.label),
+    h('div.side-label', {}, 'Mes widgets',
+      h('button.btn.plain.icon.sm', { title: 'Ajouter un widget', onclick: () => { location.hash = '#/library'; } }, icon('plus'))),
     h('div.side-list', {},
       app.widgets.length
         ? app.widgets.map(w => item(`#/w/${w.id}`, KINDS[w.kind] || KINDS.label, w.name || 'Sans nom'))
@@ -245,6 +297,7 @@ function route() {
     if (w) return showEditor(w);
   }
   app.current = null;
+  if (hash === '#/library') return renderLibrary();
   if (hash === '#/activity') return renderActivity(true);
   if (hash === '#/media') return renderMedia();
   if (hash === '#/connection') return renderConnection();
@@ -274,23 +327,161 @@ async function createWidget(kind, name, settings) {
   return w;
 }
 
-function newWidgetSheet() {
+// ----- aperçu animé (page /demo), chargé seulement quand il est à l'écran
+
+const DEMO_SIZE = {
+  alerts: [780, 440], chat: [420, 262], goal: [620, 160], eventlist: [380, 300], label: [480, 110], counter: [420, 110], timer: [460, 140], credits: [1100, 690], leaderboard: [460, 330],
+  giveaway: [600, 340], poll: [620, 390], wheel: [560, 560], boss: [500, 500], emotes: [800, 500], ticker: [900, 90], clock: [480, 130], socials: [480, 120], welcome: [520, 210], ambience: [800, 500], scene: [1440, 900], frame: [800, 500],
+};
+/** Types dessinés plein cadre : l'aperçu remplit la carte. */
+const FULL = ['scene', 'ambience', 'emotes', 'credits'];
+
+const demoUrl = (kind, settings) => `/demo/${kind}#${encodeURIComponent(JSON.stringify({ lang, settings }))}`;
+const seen = new IntersectionObserver(list => {
+  for (const { target, isIntersecting } of list) {
+    if (isIntersecting && !target.firstChild) target.append(h('iframe', { src: target._url, tabIndex: -1, title: 'Aperçu' }));
+    else if (!isIntersecting) target.replaceChildren();
+  }
+}, { rootMargin: '120px' });
+
+function demoStage(kind, settings) {
+  let [w, hh] = DEMO_SIZE[kind] || [800, 500];
+  if (kind === 'goal' && settings.shape === 'ring') [w, hh] = [420, 420];
+  if (kind === 'socials' && settings.mode === 'list') hh = 260;
+  if (kind === 'eventlist' && settings.direction === 'row') [w, hh] = [640, 80];
+  const box = h('div.demo-frame', { style: `width:${w}px;height:${hh}px` });
+  box._url = demoUrl(kind, settings);
+  const stage = h('div.demo', { 'aria-hidden': 'true' }, box);
+  const fit = () => {
+    // clientWidth ignore l'animation d'ouverture des fiches.
+    const r = { width: stage.clientWidth, height: stage.clientHeight };
+    if (!r.width) return;
+    const pad = FULL.includes(kind) ? 0 : 14;
+    const pick = pad ? Math.min : Math.max;
+    box.style.transform = `translate(-50%, -50%) scale(${pick((r.width - pad * 2) / w, (r.height - pad * 2) / hh)})`;
+  };
+  new ResizeObserver(fit).observe(stage);
+  seen.observe(box);
+  stage.show = s => { box._url = demoUrl(kind, s); const f = box.firstChild; if (f) f.replaceWith(h('iframe', { src: box._url, tabIndex: -1, title: 'Aperçu' })); };
+  return stage;
+}
+
+// =================================================================== bibliothèque
+
+app.lib = { cat: 'all', q: '' };
+
+const fold = s => tr(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function uniqueName(name) {
+  const used = new Set(app.widgets.map(w => w.name));
+  let out = name;
+  for (let i = 2; used.has(out); i++) out = `${name} ${i}`;
+  return out;
+}
+
+async function addFromLibrary(item, style) {
+  closeSheet();
+  try {
+    await createWidget(item.kind, uniqueName(tr(item.name)), build(item, style));
+    hud('Widget ajouté');
+  } catch { hud('Ajout impossible', false); }
+}
+
+/** Fiche d'un élément : grand aperçu et choix du style avant d'ajouter. */
+function libraryItemSheet(item) {
+  let style = item.style;
+  const stage = demoStage(item.kind, build(item));
+  stage.classList.add('big');
+  const row = h('div.style-row');
+  const draw = () => row.replaceChildren(...Object.entries(STYLES).map(([id, s]) =>
+    h(`button.style-chip${id === style ? '.on' : ''}`, { 'aria-pressed': String(id === style), onclick: () => { style = id; stage.show(build(item, id)); draw(); } },
+      h('i', { style: `background:linear-gradient(135deg, ${s.bg} 50%, ${s.accent} 50%)` }), h('span', {}, s.name))));
+  if (item.style) draw();
   sheet({
-    title: 'Nouveau widget',
-    desc: 'Choisis un type. Tu pourras tout personnaliser ensuite.',
-    width: 720,
-    body: h('div.kind-grid', {}, Object.entries(KINDS).map(([kind, info]) =>
-      h('button.kind-card', {
-        onclick: async () => {
-          closeSheet();
-          const count = app.widgets.filter(w => w.kind === kind).length;
-          await createWidget(kind, tr(info.label) + (count ? ` ${count + 1}` : ''));
-        },
-      }, h('span.tile.lg', { style: `background:${info.color}` }, icon(info.icon)),
-        h('div', {}, h('b', {}, info.label), h('small', {}, info.desc))))),
-    foot: [h('button.btn', { onclick: importWidget }, icon('import'), 'Importer…'), h('button.btn', { onclick: importSESheet }, icon('code'), 'Widget StreamElements…'),
-      h('span.grow'), h('button.btn', { onclick: closeSheet }, 'Annuler')],
+    title: item.name, desc: item.desc, width: 760,
+    body: h('div.item-sheet', {}, stage, item.style && row, h('small', {}, `Taille conseillée : ${KINDS[item.kind].size}`)),
+    foot: [h('span.grow'), h('button.btn', { onclick: closeSheet }, 'Annuler'), h('button.btn.primary', { onclick: () => addFromLibrary(item, style) }, 'Ajouter')],
   });
+}
+
+function packSheet(pack) {
+  const on = new Set(pack.kinds);
+  const add = h('button.btn.primary');
+  const label = () => { add.textContent = tr(`Ajouter ${on.size} widgets`); add.disabled = !on.size; };
+  add.onclick = async () => {
+    closeSheet();
+    try {
+      let first;
+      for (const kind of pack.kinds.filter(k => on.has(k))) {
+        const w = await api('/api/widgets', 'POST', { kind, name: uniqueName(`${tr(KINDS[kind].label)} · ${tr(pack.name)}`), settings: packSettings(pack, kind) });
+        app.widgets.push(w);
+        first ||= w;
+      }
+      location.hash = `#/w/${first.id}`;
+      hud('Pack ajouté');
+    } catch { renderSidebar(); hud('Ajout impossible', false); }
+  };
+  label();
+  sheet({
+    title: `Pack ${tr(pack.name)}`, desc: 'Le même style partout. Décoche ce dont tu n\'as pas besoin.', width: 860,
+    body: h('div.pack-grid', {}, pack.kinds.map(kind => h('label.pack-item', {}, demoStage(kind, packSettings(pack, kind)),
+      h('span', {}, h('input', { type: 'checkbox', checked: true, onchange: e => { on[e.target.checked ? 'add' : 'delete'](kind); label(); } }), h('b', {}, KINDS[kind].label))))),
+    foot: [h('span.grow'), h('button.btn', { onclick: closeSheet }, 'Annuler'), add],
+  });
+}
+
+function renderLibrary() {
+  const L = app.lib;
+  const results = h('div.lib-results');
+  const card = item => h('div.lib-card', {},
+    h('button.lib-open', { title: 'Voir et choisir le style', onclick: () => libraryItemSheet(item) }, demoStage(item.kind, build(item))),
+    h('div.lib-info', {}, h('div', {}, h('b', {}, item.name), h('small', {}, item.desc)),
+      h('button.btn.sm', { onclick: () => addFromLibrary(item), 'aria-label': `${tr('Ajouter')} : ${tr(item.name)}` }, 'Ajouter')));
+  const section = (title, body) => [h('h2.lib-title', {}, title), body];
+
+  const draw = () => {
+    const words = fold(L.q).split(/\s+/).filter(Boolean);
+    const match = x => { const hay = [x.name, x.desc, KINDS[x.kind].label, CATEGORIES[x.cat], STYLES[x.style]?.name || '', x.tags].map(fold).join(' '); return words.every(w => hay.includes(w)); };
+    const list = LIBRARY.filter(x => (L.cat === 'all' || x.cat === L.cat) && match(x));
+    const out = [];
+    if (L.cat === 'packs' || (L.cat === 'all' && !words.length)) {
+      out.push(...section('Packs assortis', h('div.lib-grid.packs', {}, PACKS.map(p => h('div.lib-card', {},
+        h('button.lib-open', { title: 'Voir le pack', onclick: () => packSheet(p) }, h('div.pack-shot', {}, demoStage('scene', { ...packSettings(p, 'scene'), countdown: false, subtitle: '' }), demoStage('alerts', packSettings(p, 'alerts')))),
+        h('div.lib-info', {}, h('div', {}, h('b', {}, p.name), h('small', {}, p.desc)), h('button.btn.sm', { onclick: () => packSheet(p) }, 'Voir…')))))));
+    }
+    if (L.cat !== 'packs') {
+      for (const [cat, label] of Object.entries(CATEGORIES)) {
+        const items = list.filter(x => x.cat === cat);
+        if (items.length) out.push(...section(label, h('div.lib-grid', {}, items.map(card))));
+      }
+    }
+    if (!out.length) out.push(h('div.empty', {}, h('h2', {}, 'Aucun résultat'), h('p', {}, 'Essaie un autre mot, ou pars d\'un widget vierge.'),
+      h('button.btn', { onclick: () => { L.q = ''; L.cat = 'all'; renderLibrary(); } }, 'Tout afficher')));
+    results.replaceChildren(...out);
+  };
+
+  const scope = h('div.scope', { role: 'tablist' });
+  const drawScope = () => scope.replaceChildren(...Object.entries({ all: 'Tout', packs: 'Packs', ...CATEGORIES }).map(([k, l]) =>
+    h(`button${k === L.cat ? '.on' : ''}`, { role: 'tab', 'aria-selected': String(k === L.cat), onclick: () => { L.cat = k; drawScope(); draw(); $('.page').scrollTop = 0; } }, l)));
+  drawScope();
+  draw();
+
+  const blank = h('button.btn', {
+    onclick: e => menu(e.currentTarget, [
+      { label: 'Widget vierge (HTML, CSS, JS)', icon: 'code', run: () => createWidget('custom', uniqueName(tr('Personnalisé'))) },
+      '-',
+      { label: 'Importer un widget…', icon: 'import', run: importWidget },
+      { label: 'Widget StreamElements…', icon: 'code', run: importSESheet },
+    ]),
+  }, icon('import'), 'Vierge ou importé');
+
+  let t;
+  setMain(
+    h('div.lib-bar', {},
+      h('div.lib-head', {}, h('h1', {}, 'Bibliothèque'), h('span.grow'),
+        h('label.search', {}, icon('search'), h('input', { type: 'text', value: L.q, placeholder: 'Rechercher un widget', oninput: e => { L.q = e.target.value; clearTimeout(t); t = setTimeout(draw, 150); } })), blank),
+      scope),
+    h('div.page', {}, h('div.page-inner.lib', {}, results)));
 }
 
 function mediaUrls(settings) {
@@ -655,6 +846,7 @@ document.addEventListener('keydown', e => {
 
 // =================================================================== contrôles de formulaire
 
+const RELAIS_FONTS = ['Outfit', 'Poppins', 'Nunito', 'Space Grotesk', 'Fredoka', 'Bebas Neue', 'Luckiest Guy', 'Orbitron', 'Playfair Display', 'Caveat', 'Pacifico', 'Press Start 2P', 'VT323'];
 const SYSTEM_FONTS = ['Segoe UI', 'Segoe UI Variable Display', 'Bahnschrift', 'Arial', 'Arial Black', 'Calibri', 'Cambria', 'Candara', 'Comic Sans MS', 'Consolas', 'Corbel', 'Franklin Gothic Medium', 'Georgia', 'Impact', 'Segoe Print', 'Segoe Script', 'Tahoma', 'Trebuchet MS', 'Verdana'];
 const ANIMS = { pop: 'Pop', fade: 'Fondu', zoom: 'Zoom', 'slide-up': 'Glisse vers le haut', 'slide-down': 'Glisse vers le bas', 'slide-left': 'Glisse vers la gauche', 'slide-right': 'Glisse vers la droite', bounce: 'Rebond', none: 'Aucune' };
 const WEIGHTS = { 400: 'Normale', 600: 'Semi-grasse', 700: 'Grasse', 800: 'Très grasse', 900: 'Noire' };
@@ -725,10 +917,11 @@ function field(obj, key, def) {
     }
     case 'font': {
       const current = obj[key];
-      const all = [...userFonts, ...SYSTEM_FONTS];
+      const all = [...userFonts, ...RELAIS_FONTS, ...SYSTEM_FONTS];
       ctl = h('select', { onchange: e => set(e.target.value), style: 'max-width:200px' },
         !all.includes(current) && h('option', { value: current, selected: true }, current),
         userFonts.length && h('optgroup', { label: 'Tes polices' }, userFonts.map(f => h('option', { value: f, selected: f === current, style: `font-family:'${f}'` }, f))),
+        h('optgroup', { label: tr('Polices de Relais') }, RELAIS_FONTS.map(f => h('option', { value: f, selected: f === current, style: `font-family:'${f}'` }, f))),
         h('optgroup', { label: 'Polices Windows' }, SYSTEM_FONTS.map(f => h('option', { value: f, selected: f === current }, f))));
       break;
     }
@@ -824,6 +1017,7 @@ const textStyleGroups = st => [
     field(st, 'align', { label: 'Alignement', type: 'segment', options: { left: 'Gauche', center: 'Centre', right: 'Droite' } }),
     field(st, 'color', { label: 'Couleur', type: 'color' }),
     field(st, 'accent', { label: 'Couleur des valeurs', type: 'color' }),
+    field(st, 'accent2', { label: 'Deuxième couleur', sub: 'Dégradés', type: 'color' }),
     field(st, 'shadow', { label: 'Ombre portée', type: 'toggle' }),
   ]),
   ...group('Fond', [
@@ -898,6 +1092,14 @@ const FORMS = {
         field(s.style, 'layout', { label: 'Image', type: 'segment', options: { stack: 'Au-dessus', side: 'À gauche', over: 'Derrière', text: 'Aucune' }, onChange: () => renderInspector() }),
         s.style.layout === 'over' && field(s.style, 'overPos', { label: 'Position du texte', sub: 'Sur l\'image', type: 'segment', options: { top: 'En haut', center: 'Au centre', bottom: 'En bas' } }),
         field(s.style, 'imageSize', { label: 'Taille de l\'image', type: 'range', min: 40, max: 1000, step: 10, unit: ' px' }),
+        field(s.style, 'icon', { label: 'Icône sans image', sub: 'Un cœur, une étoile… selon l\'événement', type: 'toggle' }),
+        field(s.style, 'kicker', { label: 'Petit titre', sub: '« Nouveau follow », « Raid »…', type: 'toggle' }),
+      ]),
+      ...group('Fond', [
+        field(s.style, 'card', { label: 'Afficher un fond', type: 'toggle' }),
+        field(s.style, 'cardColor', { label: 'Couleur', type: 'color' }),
+        field(s.style, 'cardOpacity', { label: 'Opacité', type: 'range', min: 0, max: 100, unit: ' %' }),
+        field(s.style, 'cardRadius', { label: 'Arrondi', type: 'range', min: 0, max: 60, unit: ' px' }),
       ]),
       ...group('Titre', [
         field(s.style, 'font', { label: 'Police', type: 'font' }),
@@ -905,6 +1107,7 @@ const FORMS = {
         field(s.style, 'size', { label: 'Taille', type: 'range', min: 14, max: 160, unit: ' px' }),
         field(s.style, 'color', { label: 'Couleur', type: 'color' }),
         field(s.style, 'accent', { label: 'Couleur des valeurs', sub: 'Pseudo, montant…', type: 'color' }),
+        field(s.style, 'accent2', { label: 'Deuxième couleur', sub: 'Dégradés', type: 'color' }),
         field(s.style, 'shadow', { label: 'Ombre portée', type: 'toggle' }),
       ]),
       ...group('Message du viewer', [
@@ -912,6 +1115,7 @@ const FORMS = {
         field(s.style, 'msgColor', { label: 'Couleur', type: 'color' }),
       ]),
       ...group('Animation', [
+        field(s.style, 'fx', { label: 'Particules', type: 'select', options: { none: 'Aucune', confetti: 'Confettis', hearts: 'Cœurs', stars: 'Étoiles' } }),
         field(s.style, 'animIn', { label: 'Entrée', type: 'select', options: ANIMS }),
         field(s.style, 'animOut', { label: 'Sortie', type: 'select', options: ANIMS }),
         field(s.style, 'speed', { label: 'Vitesse', type: 'range', min: 0.2, max: 2, step: 0.1, unit: ' s' }),
@@ -951,6 +1155,7 @@ const FORMS = {
         ...group(null, [
           field(k, 'enabled', { label: `Alertes « ${info.label} »`, type: 'toggle', onChange: () => renderInspector() }),
           field(k, 'text', { label: 'Texte', type: 'textarea', vars: ALERT_VARS }),
+          s.style.kicker && field(k, 'kicker', { label: 'Petit titre' }),
           !['follow', 'raid'].includes(app.ui.alertKind) && field(k, 'showMessage', { label: 'Afficher le message du viewer', type: 'toggle' }),
           field(k, 'textDelay', { label: 'Apparition du texte', sub: 'Après le début de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
           field(k, 'textDuration', { label: 'Durée du texte', sub: '0 = jusqu\'à la fin de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
@@ -1013,7 +1218,8 @@ const FORMS = {
     ],
     'Style': () => [
       ...group('Barre', [
-        h('div.cell', {}, h('div.lbl', {}, 'Dégradés'), h('div.ctl', {}, h('div.swatches', {}, THEMES.goalBars.map(b =>
+        field(s, 'shape', { label: 'Forme', type: 'segment', options: { bar: 'Barre', ring: 'Anneau' } }),
+        h('div.cell', {}, h('div.lbl', {}, 'Dégradés'), h('div.ctl', {}, h('div.swatches', {}, GOAL_BARS.map(b =>
           h('button', { title: b.name, style: `background:linear-gradient(135deg,${b.colors[0]},${b.colors[1]})`, onclick: () => { remember('bar'); s.barColor = b.colors[0]; s.barColor2 = b.colors[1]; scheduleSave(); renderInspector(); } }))))),
         field(s, 'barColor', { label: 'Couleur de départ', type: 'color' }),
         field(s, 'barColor2', { label: 'Couleur d\'arrivée', type: 'color' }),
@@ -1022,7 +1228,7 @@ const FORMS = {
         field(s, 'height', { label: 'Hauteur', type: 'range', min: 6, max: 120, unit: ' px' }),
         field(s, 'barRadius', { label: 'Arrondi', type: 'range', min: 0, max: 99, unit: ' px' }),
       ]),
-      ...textStyleGroups(s.style).slice(0, 2),
+      ...textStyleGroups(s.style),
     ],
     'Avancé': () => cssGroup(s, 'Classes : .goal, .goal-title, .bar, .fill, .bar-label.'),
   }),
@@ -1063,6 +1269,264 @@ const FORMS = {
     ],
     'Style': () => textStyleGroups(s.style),
     'Avancé': () => cssGroup(s, 'Classes : .tw, .hl.'),
+  }),
+
+  credits: s => ({
+    'Contenu': () => [
+      ...group('Textes', [
+        field(s, 'title', { label: 'Titre', stack: true }),
+        field(s, 'footer', { label: 'Mot de la fin', stack: true }),
+      ]),
+      ...group('Sections', Object.keys(s.sections).map(k => {
+        const c = field(s.sections, k, { label: '', type: 'toggle' });
+        c.querySelector('.lbl').replaceChildren(h('input', { type: 'text', value: s.titles[k], style: 'width:100%', 'aria-label': tr('Titre'), oninput: e => { remember('sec' + k); s.titles[k] = e.target.value; scheduleSave(); } }));
+        return c;
+      }), 'Une section sans personne ne s\'affiche pas. Relais retient les participants depuis la dernière « Nouvelle session » (page Activité).'),
+      ...group('Lignes en plus', [field(s, 'extra', { label: 'Une ligne par texte', type: 'textarea', placeholder: 'Musique : …' })]),
+      ...group('Défilement', [
+        field(s, 'speed', { label: 'Vitesse', type: 'range', min: 20, max: 300, step: 5, unit: ' px/s' }),
+        field(s, 'loop', { label: 'Recommencer à la fin', type: 'toggle' }),
+        field(s, 'ignore', { label: 'Comptes ignorés', sub: 'Séparés par des virgules', stack: true }),
+      ], 'Le générique repart du début quand la source redevient visible dans OBS.'),
+    ],
+    'Style': () => textStyleGroups(s.style).slice(0, 2),
+    'Avancé': () => cssGroup(s, 'Classes : .roll, h1, h2, h3, section, li.'),
+  }),
+
+  leaderboard: s => ({
+    'Contenu': () => [
+      ...group('Classement', [
+        field(s, 'title', { label: 'Titre', stack: true }),
+        field(s, 'metric', { label: 'Classer par', type: 'select', options: { messages: 'Messages', bits: 'Bits', gifts: 'Subs offerts', tips: 'Dons' } }),
+        field(s, 'max', { label: 'Nombre de places', type: 'number', min: 1, max: 20 }),
+        field(s, 'showBars', { label: 'Barres de comparaison', type: 'toggle' }),
+        field(s, 'empty', { label: 'Texte si vide', stack: true }),
+        field(s, 'ignore', { label: 'Comptes ignorés', sub: 'Séparés par des virgules', stack: true }),
+      ], 'Repart de zéro avec « Nouvelle session » (page Activité).'),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .board, .rank, .who, .val, .meter.'),
+  }),
+
+  giveaway: s => ({
+    'Contenu': () => [
+      ...group('Giveaway', [
+        field(s, 'title', { label: 'Titre', stack: true }),
+        field(s, 'prize', { label: 'Lot', stack: true }),
+        field(s, 'keyword', { label: 'Mot à écrire dans le chat' }),
+        field(s, 'hideIdle', { label: 'Masquer quand il n\'y a rien', type: 'toggle' }),
+      ], 'Ouvre les inscriptions et tire au sort depuis le panneau sous l\'aperçu.'),
+      ...group('Textes', [
+        field(s, 'howto', { label: 'Consigne', type: 'textarea', vars: ['{keyword}'] }),
+        field(s, 'countText', { label: 'Participants', type: 'textarea', vars: ['{count}'] }),
+        field(s, 'closedText', { label: 'Inscriptions fermées', stack: true }),
+        field(s, 'winText', { label: 'Gagnant', type: 'textarea', vars: ['{user}'] }),
+      ]),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .give, .prize, .reel, .name, .how, .count.'),
+  }),
+
+  poll: s => ({
+    'Contenu': () => [
+      ...group('Sondage', [
+        field(s, 'question', { label: 'Question', stack: true }),
+        field(s, 'options', { label: 'Choix (un par ligne)', type: 'textarea' }),
+        field(s, 'seconds', { label: 'Durée (s)', sub: '0 = sans limite', type: 'number', min: 0, max: 3600, step: 10 }),
+        field(s, 'hideIdle', { label: 'Masquer quand il n\'y a rien', type: 'toggle' }),
+      ], 'Le chat vote avec le numéro (1, 2…), « !vote 2 » ou le texte du choix. Une voix par personne, modifiable.'),
+      ...group('Textes', [
+        field(s, 'howto', { label: 'Consigne', stack: true }),
+        field(s, 'votesText', { label: 'Nombre de votes', type: 'textarea', vars: ['{count}'] }),
+      ]),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .poll, h2, li, .best, .fillbar, .pct.'),
+  }),
+
+  wheel: s => ({
+    'Contenu': () => [
+      ...group('Cases', [field(s, 'options', { label: 'Une case par ligne', type: 'textarea' })], 'Pour qu\'une case tombe plus souvent, écris-la plusieurs fois.'),
+      ...group('Lancement', [
+        (() => {
+          loadRewards();
+          const c = field(s, 'reward', { label: 'Points de chaîne', sub: 'Récompense qui lance la roue', placeholder: 'Nom exact de la récompense', stack: true });
+          c.querySelector('input').setAttribute('list', 'reward-list');
+          c.append(h('datalist', { id: 'reward-list' }, app.rewards.map(r => h('option', { value: r }))));
+          return c;
+        })(),
+        field(s, 'duration', { label: 'Durée de rotation', type: 'range', min: 2, max: 15, unit: ' s' }),
+        field(s, 'hold', { label: 'Affichage du résultat', type: 'range', min: 1, max: 30, unit: ' s' }),
+        field(s, 'resultText', { label: 'Résultat', type: 'textarea', vars: ['{result}', '{user}'] }),
+        field(s, 'confetti', { label: 'Confettis', type: 'toggle' }),
+        field(s, 'hideIdle', { label: 'Masquer entre deux tours', type: 'toggle' }),
+      ]),
+    ],
+    'Style': () => [
+      ...group('Couleurs des cases', [field(s, 'colors', { label: 'Codes séparés par des virgules', type: 'textarea', code: true })]),
+      ...textStyleGroups(s.style).slice(0, 2),
+    ],
+    'Avancé': () => cssGroup(s, 'Classes : .disc, .slice, .pin, .hub, .result.'),
+  }),
+
+  boss: s => ({
+    'Contenu': () => [
+      ...group('Boss', [
+        field(s, 'name', { label: 'Nom' }),
+        field(s, 'image', { label: 'Image', sub: 'PNG, GIF, WebM…', type: 'media', accept: 'image', placeholder: 'Monstre de base' }),
+        field(s, 'hp', { label: 'Points de vie', type: 'number', min: 1, max: 1e7, step: 100 }),
+        field(s, 'growth', { label: 'En plus à chaque niveau', type: 'range', min: 0, max: 200, step: 5, unit: ' %' }),
+      ], 'Un nouveau boss, plus solide, arrive à chaque victoire.'),
+      ...group('Dégâts', [
+        field(s, 'perFollow', { label: 'Par follow', type: 'number', min: 0, max: 1e6, step: 5 }),
+        field(s, 'perSub', { label: 'Par sub', type: 'number', min: 0, max: 1e6, step: 10 }),
+        field(s, 'perBit', { label: 'Par bit', type: 'number', min: 0, max: 1e4 }),
+        field(s, 'perTip', { label: 'Par euro ou dollar donné', type: 'number', min: 0, max: 1e6, step: 10 }),
+      ]),
+      ...group('Textes', [
+        field(s, 'levelText', { label: 'Niveau', type: 'textarea', vars: ['{level}'] }),
+        field(s, 'winText', { label: 'Victoire', type: 'textarea', vars: ['{user}', '{boss}'] }),
+      ]),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .arena, .mob, .plate, .hpbar, .hp, .dmg, .news.'),
+  }),
+
+  emotes: s => ({
+    'Réglages': () => [
+      ...group('Emotes', [
+        field(s, 'mode', { label: 'Mouvement', type: 'select', options: { rain: 'Tombent du haut', float: 'Montent doucement', burst: 'Jaillissent du centre', jump: 'Sautent depuis le bas' } }),
+        field(s, 'size', { label: 'Taille', type: 'range', min: 20, max: 200, unit: ' px' }),
+        field(s, 'duration', { label: 'Durée', type: 'range', min: 1, max: 15, unit: ' s' }),
+        field(s, 'perMessage', { label: 'Par message', type: 'range', min: 1, max: 30 }),
+        field(s, 'max', { label: 'Maximum à l\'écran', type: 'range', min: 10, max: 300, step: 10 }),
+        field(s, 'emoji', { label: 'Compter aussi les emojis', type: 'toggle' }),
+      ]),
+    ],
+    'Avancé': () => cssGroup(s, 'Classes : .emotes, .emo.'),
+  }),
+
+  ticker: s => ({
+    'Contenu': () => [
+      ...group('Bandeau', [
+        field(s, 'items', { label: 'Un message par ligne', type: 'textarea', vars: ['{follow}', '{sub}', '{raid}', '{cheer}', '{tip}', '{top}', '{follows}', '{subs}', '{bits}'] }),
+        field(s, 'separator', { label: 'Séparateur' }),
+        field(s, 'speed', { label: 'Vitesse', type: 'range', min: 20, max: 400, step: 10, unit: ' px/s' }),
+      ], 'Au singulier, le dernier pseudo ; au pluriel, le total de la session. Une ligne attend d\'avoir une valeur pour s\'afficher.'),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .ticker, .it, .sep, .hl.'),
+  }),
+
+  clock: s => ({
+    'Contenu': () => [
+      ...group('Horloge', [
+        field(s, 'mode', { label: 'Afficher', type: 'select', options: { time: 'L\'heure', date: 'La date', uptime: 'La durée du live' }, onChange: () => renderInspector() }),
+        field(s, 'template', { label: 'Texte', type: 'textarea', vars: ['{time}', '{date}'] }),
+        s.mode !== 'date' && field(s, 'seconds', { label: 'Afficher les secondes', type: 'toggle' }),
+        s.mode === 'time' && field(s, 'hour12', { label: 'Format 12 heures', type: 'toggle' }),
+        s.mode === 'uptime' && field(s, 'offline', { label: 'Texte hors live', stack: true }),
+      ], s.mode === 'uptime' ? 'La durée part du début du live annoncé par Streamer.bot, ou de « Nouvelle session ».' : null),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .tw.'),
+  }),
+
+  socials: s => ({
+    'Contenu': () => [
+      h('div.group-title', {}, 'Tes liens'),
+      h('div.group', {}, s.items.map((it, i) => h('div.cell', {},
+        h('select', { style: 'width:120px', onchange: e => { remember('soc'); it.brand = e.target.value; scheduleSave(); } }, Object.entries(BRANDS).map(([k, b]) => h('option', { value: k, selected: k === it.brand }, b.label))),
+        h('input', { type: 'text', value: it.text, style: 'flex:1', oninput: e => { remember('soct' + i); it.text = e.target.value; scheduleSave(); } }),
+        h('button.btn.plain.icon.sm', { title: 'Supprimer', onclick: () => { remember('socdel'); s.items.splice(i, 1); scheduleSave(); renderInspector(); } }, icon('trash'))))),
+      h('button.btn', { style: 'width:100%;margin-top:10px', onclick: () => { remember('socadd'); s.items.push({ brand: 'youtube', text: '' }); scheduleSave(); renderInspector(); } }, icon('plus'), 'Ajouter un lien'),
+      ...group('Affichage', [
+        field(s, 'mode', { label: 'Disposition', type: 'segment', options: { rotate: 'Un par un', list: 'En liste' } }),
+        field(s, 'every', { label: 'Changer toutes les', type: 'range', min: 2, max: 60, unit: ' s' }),
+        field(s, 'brandColors', { label: 'Couleurs des réseaux', type: 'toggle' }),
+      ]),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .soc, .logo.'),
+  }),
+
+  welcome: s => ({
+    'Contenu': () => [
+      ...group('Bienvenue', [
+        field(s, 'text', { label: 'Texte', type: 'textarea', vars: ['{user}'] }),
+        field(s, 'duration', { label: 'Durée', type: 'range', min: 1, max: 30, unit: ' s' }),
+        field(s, 'max', { label: 'Messages à l\'écran', type: 'number', min: 1, max: 10 }),
+        field(s, 'anim', { label: 'Arrivée', type: 'select', options: { 'slide-left': 'Depuis la droite', 'slide-right': 'Depuis la gauche', 'slide-up': 'Depuis le bas', fade: 'Fondu', pop: 'Pop', none: 'Aucune' } }),
+        field(s, 'sound', { label: 'Son', type: 'media', accept: 'audio' }),
+        field(s, 'volume', { label: 'Volume', type: 'range', min: 0, max: 100, unit: ' %' }),
+        field(s, 'ignore', { label: 'Comptes ignorés', sub: 'Séparés par des virgules', stack: true }),
+      ], 'Chaque personne est saluée une fois par session (page Activité).'),
+    ],
+    'Style': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .tw, .hl.'),
+  }),
+
+  ambience: s => ({
+    'Réglages': () => [
+      ...group('Ambiance', [
+        field(s, 'type', { label: 'Effet', type: 'select', options: { snow: 'Neige', petals: 'Pétales', fireflies: 'Lucioles', hearts: 'Cœurs', stars: 'Étoiles', bubbles: 'Bulles de savon', confetti: 'Confettis', rain: 'Pluie' } }),
+        field(s, 'density', { label: 'Quantité', type: 'range', min: 5, max: 400, step: 5 }),
+        field(s, 'speed', { label: 'Vitesse', type: 'range', min: .2, max: 3, step: .1, unit: ' ×' }),
+        field(s, 'size', { label: 'Taille', type: 'range', min: .3, max: 4, step: .1, unit: ' ×' }),
+        field(s, 'opacity', { label: 'Opacité', type: 'range', min: 5, max: 100, unit: ' %' }),
+        field(s, 'bursts', { label: 'Réagir aux événements', sub: 'Une gerbe à chaque follow, sub, raid…', type: 'toggle' }),
+      ]),
+      ...group('Couleurs', [
+        field(s, 'ownColors', { label: 'Choisir les couleurs', type: 'toggle', onChange: () => renderInspector() }),
+        ...(s.ownColors ? ['color1', 'color2', 'color3'].map((k, i) => field(s, k, { label: `Couleur ${i + 1}`, type: 'color' })) : []),
+      ]),
+    ],
+    'Avancé': () => cssGroup(s, 'Classes : .fx.'),
+  }),
+
+  scene: s => ({
+    'Contenu': () => [
+      ...group('Textes', [
+        field(s, 'title', { label: 'Titre', stack: true }),
+        field(s, 'subtitle', { label: 'Sous-titre', stack: true }),
+      ]),
+      ...group('Compte à rebours', [
+        field(s, 'countdown', { label: 'Afficher', type: 'toggle' }),
+        field(s, 'minutes', { label: 'Durée (min)', type: 'number', min: 0, max: 180 }),
+        field(s, 'endText', { label: 'Texte à la fin', stack: true }),
+      ], 'Il repart quand la source redevient visible dans OBS, ou avec le bouton sous l\'aperçu.'),
+      ...group('Fond', [
+        field(s, 'background', { label: 'Fond', type: 'select', options: { aurora: 'Aurore', gradient: 'Dégradé', dots: 'Pois', stripes: 'Rayures', grid: 'Grille', image: 'Image', none: 'Transparent' }, onChange: () => renderInspector() }),
+        s.background === 'image' && field(s, 'image', { label: 'Image', type: 'media', accept: 'image' }),
+        field(s, 'color1', { label: 'Couleur du fond', type: 'color' }),
+        field(s, 'color2', { label: 'Couleur 2', type: 'color' }),
+        field(s, 'color3', { label: 'Couleur 3', type: 'color' }),
+        field(s, 'particles', { label: 'Particules', type: 'select', options: { none: 'Aucune', stars: 'Étoiles', snow: 'Neige', petals: 'Pétales', fireflies: 'Lucioles', hearts: 'Cœurs', bubbles: 'Bulles de savon', confetti: 'Confettis' } }),
+      ]),
+    ],
+    'Style': () => textStyleGroups(s.style).slice(0, 2),
+    'Avancé': () => cssGroup(s, 'Classes : .scene, .bgd, h1, p, .cd.'),
+  }),
+
+  frame: s => ({
+    'Cadre': () => [
+      ...group('Contour', [
+        field(s, 'look', { label: 'Forme', type: 'select', options: { gradient: 'Dégradé animé', runner: 'Lumière qui tourne', glow: 'Néon', solid: 'Uni', double: 'Double', corners: 'Coins' } }),
+        field(s.style, 'accent', { label: 'Couleur 1', type: 'color' }),
+        field(s.style, 'accent2', { label: 'Couleur 2', type: 'color' }),
+        field(s, 'thickness', { label: 'Épaisseur', type: 'range', min: 1, max: 40, unit: ' px' }),
+        field(s, 'radius', { label: 'Arrondi', type: 'range', min: 0, max: 400, unit: ' px' }),
+        field(s, 'inset', { label: 'Marge', type: 'range', min: 0, max: 80, unit: ' px' }),
+        field(s, 'speed', { label: 'Durée d\'un tour', sub: '0 = immobile', type: 'range', min: 0, max: 30, unit: ' s' }),
+        field(s, 'react', { label: 'Réagir aux événements', sub: 'Un éclat à chaque follow, sub, raid…', type: 'toggle' }),
+      ], 'Donne à la source la taille de ta caméra et place-la juste au-dessus.'),
+      ...group('Étiquette', [
+        field(s, 'label', { label: 'Texte', sub: 'Vide = pas d\'étiquette', stack: true }),
+        field(s, 'labelPos', { label: 'Position', type: 'select', options: { 'bottom-left': 'En bas à gauche', 'bottom-center': 'En bas au centre', 'bottom-right': 'En bas à droite', 'top-left': 'En haut à gauche', 'top-center': 'En haut au centre', 'top-right': 'En haut à droite' } }),
+      ]),
+    ],
+    'Étiquette': () => textStyleGroups(s.style),
+    'Avancé': () => cssGroup(s, 'Classes : .edge, .tag.'),
   }),
 
   timer: s => ({
@@ -1159,6 +1623,45 @@ function dockContent(w) {
       return [L('Compteur'), btn('−', () => control({ kind: 'counter', widget: w.id, delta: -step() })), btn('+', () => control({ kind: 'counter', widget: w.id, delta: step() }), 'plus'),
         btn('Remettre à 0', () => control({ kind: 'counter', widget: w.id, value: 0 }), 'reset')];
     }
+    case 'credits':
+      return [L('Générique'), btn('Relancer', () => control({ kind: 'credits' }), 'play'), SEP(), L('Remplir l\'aperçu'), btn('Ajouter des participants', () => {
+        for (const n of NAMES) sendTest({ ...chatTest(), user: n, login: n.toLowerCase() });
+        for (const k of ['follow', 'follow', 'sub', 'giftbomb', 'cheer', 'raid']) sendTest(alertTest(k));
+        setTimeout(() => sendTest({ kind: 'credits' }), 600);
+      })];
+    case 'leaderboard':
+      return [L('Tester'), btn('Messages', () => { for (let i = 0; i < 10; i++) sendTest(chatTest()); }), btn('Bits', () => sendTest(alertTest('cheer'))), btn('Subs offerts', () => sendTest(alertTest('giftbomb')))];
+    case 'giveaway': {
+      const act = action => () => control({ kind: 'giveaway', widget: w.id, action });
+      return [L('Giveaway'), btn('Ouvrir', act('open'), 'play'), btn('Fermer les inscriptions', act('close')), btn('Tirer au sort', act('draw'), 'gift'), btn('Réinitialiser', act('reset'), 'reset'),
+        SEP(), L('Aperçu'), btn('Faux participants', () => { sendTest({ kind: 'giveaway', widget: w.id, action: 'open' }).then(() => NAMES.forEach((n, i) => setTimeout(() => sendTest({ ...chatTest(), user: n, login: n.toLowerCase(), text: w.settings.keyword }), i * 150))); }),
+        btn('Faux tirage', () => sendTest({ kind: 'giveaway', widget: w.id, action: 'draw' }))];
+    }
+    case 'poll': {
+      const act = action => () => control({ kind: 'poll', widget: w.id, action });
+      return [L('Sondage'), btn('Lancer', act('start'), 'play'), btn('Arrêter', act('stop'), 'pause'), btn('Réinitialiser', act('reset'), 'reset'), SEP(), L('Aperçu'),
+        btn('Faux votes', () => { sendTest({ kind: 'poll', widget: w.id, action: 'start' }).then(() => NAMES.forEach((n, i) => setTimeout(() => sendTest({ ...chatTest(), user: n, login: n.toLowerCase(), text: String(1 + Math.floor(Math.random() * Math.max(1, w.settings.options.split('\n').filter(x => x.trim()).length))) }), i * 200))); })];
+    }
+    case 'wheel':
+      return [L('Roue'), btn('Lancer', () => control({ kind: 'wheel', widget: w.id }), 'play')];
+    case 'boss':
+      return [L('Boss'), btn('Taper (50)', () => control({ kind: 'boss', widget: w.id, damage: 50 })), btn('Nouveau combat', () => control({ kind: 'boss', widget: w.id, action: 'reset' }), 'reset'),
+        SEP(), L('Tester'), btn('Follow', () => sendTest(alertTest('follow'))), btn('Sub', () => sendTest(alertTest('sub'))), btn('Bits', () => sendTest(alertTest('cheer')))];
+    case 'emotes':
+      return [L('Tester'), btn('Avec emote', () => sendTest(chatTest('emote'))), btn('Emojis', () => sendTest({ ...chatTest(), text: '💜 🔥 😂 ✨' })), btn('Rafale', () => { for (let i = 0; i < 6; i++) setTimeout(() => sendTest(chatTest('emote')), i * 250); })];
+    case 'welcome':
+      return [L('Tester'), btn('Nouvelle personne', () => sendTest({ ...chatTest(), welcomeTest: true }))];
+    case 'ticker':
+      return [L('Tester'), btn('Follow', () => sendTest(alertTest('follow'))), btn('Sub', () => sendTest(alertTest('sub'))), btn('Bits', () => sendTest(alertTest('cheer')))];
+    case 'ambience':
+    case 'frame':
+      return [L('Tester'), btn('Follow', () => sendTest(alertTest('follow'))), btn('Sub', () => sendTest(alertTest('sub')))];
+    case 'scene':
+      return [L('Compte à rebours'), btn('Relancer', () => control({ kind: 'scene' }), 'reset')];
+    case 'socials':
+      return [h('span', { style: 'color:var(--text2)' }, 'Rien à tester : modifie tes liens à gauche.')];
+    case 'clock':
+      return [L('Durée du live'), btn('Simuler le début du live', () => sendTest({ kind: 'stream_online' }), 'play'), btn('Fin du live', () => sendTest({ kind: 'stream_offline' }))];
     case 'custom':
       return [L('Tester'), ...['follow', 'sub', 'resub', 'giftsub', 'giftbomb', 'cheer', 'tip', 'raid'].map(k => btn(ALERT_KINDS[k].label, () => sendTest(alertTest(k)))),
         btn('Message', () => sendTest(chatTest('emote'))), btn('Rafale', () => { for (let i = 0; i < 6; i++) setTimeout(() => sendTest(chatTest(pick(['', 'emote', 'long']))), i * 250); }),
@@ -1174,7 +1677,7 @@ function dockContent(w) {
 
 // =================================================================== éditeur de widget
 
-const SIZES = { '1920x1080': '1920 × 1080', '1280x720': '1280 × 720', '800x600': '800 × 600', '800x120': '800 × 120', '600x80': '600 × 80', '500x140': '500 × 140', '500x100': '500 × 100', '450x800': '450 × 800', '400x400': '400 × 400', '400x1080': '400 × 1080' };
+const SIZES = { '1920x1080': '1920 × 1080', '1280x720': '1280 × 720', '1920x60': '1920 × 60', '700x700': '700 × 700', '640x480': '640 × 480', '640x400': '640 × 400', '600x240': '600 × 240', '500x500': '500 × 500', '500x400': '500 × 400', '500x120': '500 × 120', '800x600': '800 × 600', '800x120': '800 × 120', '600x80': '600 × 80', '500x140': '500 × 140', '500x100': '500 × 100', '450x800': '450 × 800', '400x400': '400 × 400', '400x1080': '400 × 1080' };
 const BGS = { 'bg-check': 'Damier', 'bg-game': 'Jeu', 'bg-dark': 'Noir', 'bg-light': 'Blanc', 'bg-green': 'Vert' };
 
 function renderInspector() {
@@ -1191,21 +1694,15 @@ function renderInspector() {
 }
 
 function themesSheet(w) {
-  const themes = themesFor(w.kind);
   sheet({
-    title: 'Thèmes',
-    desc: 'Change l\'apparence en un clic. Tes textes, médias et réglages restent intacts. Ctrl+Z pour revenir en arrière.',
-    width: 760,
-    body: h('div.theme-grid', {}, themes.map(t => {
-      const p = t.preview;
-      const sample = w.kind === 'chat'
-        ? h('div', { style: `font-family:'${p.font}';font-size:${p.small ? 12 : 14}px;color:${p.color};background:${p.bubble || 'transparent'};padding:${p.bubble ? '6px 10px' : '0'};border-radius:10px;${p.border ? `border:1px solid ${p.border};box-shadow:0 0 10px ${p.border};` : ''}${p.bubble ? '' : 'text-shadow:0 1px 3px rgba(0,0,0,.6);'}` },
-          h('b', { style: `color:${p.accent}` }, 'Lina'), ': Coucou !')
-        : h('div', { style: `font-family:'${p.font}';font-weight:${p.weight};font-size:17px;color:${p.color};text-align:center;${p.glow ? `text-shadow:0 0 6px ${p.glow},0 0 18px ${p.glow};` : 'text-shadow:0 1px 3px rgba(0,0,0,.5);'}${p.stroke ? '-webkit-text-stroke:4px #161616;paint-order:stroke fill;' : ''}${p.pill ? `background:${p.pill};padding:6px 14px;border-radius:99px;text-shadow:none;` : ''}${p.card ? 'background:rgba(16,16,22,.72);padding:10px 16px;border-radius:14px;' : ''}` },
-          h('span', { style: `color:${p.accent}` }, 'Lina'), ' vient de follow !');
+    title: 'Styles',
+    desc: 'Change l\'apparence en un clic. Tes textes, tes médias et tes réglages restent. Ctrl+Z pour revenir en arrière.',
+    width: 900,
+    body: h('div.theme-grid', {}, themesFor(w.kind).map(t => {
+      const s = applyTheme(w.kind, structuredClone(w.settings), t.id);
       return h('button.theme-card', {
-        onclick: () => { remember('theme'); applyTheme(w.settings, t); scheduleSave(); renderInspector(); closeSheet(); hud(`Thème « ${t.name} » appliqué`); },
-      }, h('div.sw', { style: `background:${p.bg}` }, sample), h('b', {}, t.name), h('small', {}, t.desc));
+        onclick: () => { remember('theme'); applyTheme(w.kind, w.settings, t.id); scheduleSave(); renderInspector(); closeSheet(); hud(`Style « ${tr(t.name)} » appliqué`); },
+      }, demoStage(w.kind, s), h('b', {}, t.name), h('small', {}, t.desc));
     })),
   });
 }
@@ -1227,7 +1724,8 @@ function showEditor(w) {
   const stage = h(`div.stage.${app.bg}`, {}, frame, sizeInfo);
   const fit = () => {
     const [fw, fh] = size.split('x').map(Number);
-    const r = stage.getBoundingClientRect();
+    // clientWidth ignore l'animation d'ouverture des fiches.
+    const r = { width: stage.clientWidth, height: stage.clientHeight };
     if (!r.width) return;
     const scale = Math.min((r.width - 32) / fw, (r.height - 32) / fh, 1);
     Object.assign(frame.style, { width: fw + 'px', height: fh + 'px', transform: `scale(${scale})` });
@@ -1266,7 +1764,7 @@ function showEditor(w) {
       h('span.grow'),
       h('button.btn.plain.icon', { id: 'undo-btn', title: 'Annuler (Ctrl+Z)', onclick: () => undo(false) }, icon('undo')),
       h('button.btn.plain.icon', { id: 'redo-btn', title: 'Rétablir (Ctrl+Y)', onclick: () => undo(true) }, icon('redo')),
-      !custom && h('button.btn', { onclick: () => themesSheet(w) }, icon('sparkle'), 'Thèmes'),
+      themesFor(w.kind).length > 0 && h('button.btn', { onclick: () => themesSheet(w) }, icon('sparkle'), 'Styles…'),
       h('button.btn.primary', { onclick: () => { navigator.clipboard.writeText(url); hud('URL copiée : colle-la dans une source navigateur'); } }, icon('link'), 'Copier l\'URL'),
       more),
     h('div.editor', {},
@@ -1295,7 +1793,7 @@ function renderWelcome() {
     h('h1', {}, 'Bienvenue dans Relais'),
     h('p', {}, 'Crée tes alertes, ton chat et tes widgets, puis colle leur URL dans une source navigateur OBS ou Meld. Tout reste sur ton PC.'),
     h('div', { style: 'display:flex;gap:8px;margin-top:6px' },
-      h('button.btn.primary.lg', { onclick: newWidgetSheet }, icon('plus'), 'Créer un widget'),
+      h('button.btn.primary.lg', { onclick: () => { location.hash = '#/library'; } }, icon('library'), 'Voir la bibliothèque'),
       h('button.btn.lg', { onclick: importWidget }, icon('import'), 'Importer'),
       h('button.btn.lg', { onclick: importSESheet }, icon('code'), 'Widget StreamElements'))));
 }
@@ -1307,7 +1805,7 @@ function pageShell(info, title, lead, ...content) {
 }
 
 // ----- Activité
-const KIND_LABEL = { ...Object.fromEntries(Object.entries(ALERT_KINDS).map(([k, v]) => [k, v.label])), chat: 'Chat', counter: 'Compteur', goal: 'Objectif', timer: 'Minuteur', session_reset: 'Session', recent_clear: 'Historique', alert_skip: 'Alerte passée', alert_clear: 'File vidée', custom: 'Custom' };
+const KIND_LABEL = { ...Object.fromEntries(Object.entries(ALERT_KINDS).map(([k, v]) => [k, v.label])), chat: 'Chat', stream_online: 'Début du live', stream_offline: 'Fin du live', giveaway: 'Giveaway', poll: 'Sondage', wheel: 'Roue', boss: 'Boss', credits: 'Générique de fin', scene: 'Scène', counter: 'Compteur', goal: 'Objectif', timer: 'Minuteur', session_reset: 'Session', recent_clear: 'Historique', alert_skip: 'Alerte passée', alert_clear: 'File vidée', custom: 'Custom' };
 
 function describe(ev) {
   const parts = [ev.user, ev.amount != null && ev.amount !== '' ? `${fmtNum(ev.amount)}` : null, ev.reward, ev.recipient && `→ ${ev.recipient}`, ev.message || ev.text].filter(Boolean);
@@ -1417,7 +1915,12 @@ async function renderConnection() {
       snippet('Minuteur : ajouter 60 secondes', cs({ kind: 'timer', name: tr('Minuteur'), action: 'add', seconds: 60 })),
       snippet('Objectif : fixer la valeur', cs({ kind: 'goal', name: tr('Objectif'), value: 42 })),
       snippet('Passer l\'alerte en cours', cs({ kind: 'alert_skip' })),
-    ], 'Ajoute une sous-action « Execute C# Code » dans ton action. « name » est le nom du widget dans Relais (ou son identifiant). Actions du minuteur : start, pause, toggle, reset, add, set.')));
+      snippet('Giveaway : ouvrir, fermer ou tirer au sort', cs({ kind: 'giveaway', action: 'draw' })),
+      snippet('Sondage : lancer ou arrêter', cs({ kind: 'poll', action: 'start' })),
+      snippet('Lancer la roue', cs({ kind: 'wheel' })),
+      snippet('Boss : infliger des dégâts', cs({ kind: 'boss', damage: 50, user: 'Lina' })),
+      snippet('Relancer le générique', cs({ kind: 'credits' })),
+    ], 'Ajoute une sous-action « Execute C# Code » dans ton action. « name » est le nom du widget dans Relais (ou son identifiant). Actions du minuteur : start, pause, toggle, reset, add, set. Du giveaway : open, close, draw, reset. Du sondage : start, stop, reset.')));
   refreshConnStatus();
 }
 
@@ -1441,6 +1944,7 @@ async function renderSettings() {
       h('div.cell', {}, h('div.lbl', {}, 'Importer un widget StreamElements', h('small', {}, '.zip, dossier, fichiers ou code copié depuis l\'éditeur StreamElements')), h('div.ctl', {}, h('button.btn', { onclick: importSESheet }, icon('code'), 'Importer…'))),
       h('div.cell', {}, h('div.lbl', {}, 'Dossier des données', h('small', {}, 'Réglages, état et médiathèque')), h('div.ctl', {}, h('button.btn', { onclick: () => api('/api/open-data', 'POST') }, icon('folder'), 'Ouvrir'))),
     ]),
+    ...updateGroup(),
     ...group('Langue', [
       h('div.cell', {}, h('div.lbl', {}, 'Langue'), h('div.ctl', {}, h('select', {
         onchange: async e => { await api('/api/lang', 'PUT', { lang: e.target.value }).catch(() => {}); location.reload(); },
@@ -1448,7 +1952,6 @@ async function renderSettings() {
     ]),
     ...group('À propos', [
       h('div.cell', {}, h('div.lbl', {}, 'Version'), h('div.ctl', { style: 'color:var(--text2)' }, status.version)),
-      h('div.cell', { id: 'update-cell' }, ...updateCellContent().filter(Boolean)),
       h('div.cell', {}, h('div.lbl', {}, 'Adresse des widgets', portWarn && h('small', { style: 'color:var(--orange)' }, `Le port ${status.configuredPort} était occupé : port temporaire utilisé.`)),
         h('div.ctl', { style: 'color:var(--text2)' }, `http://127.0.0.1:${status.port}`)),
     ])));
@@ -1463,6 +1966,7 @@ async function init() {
   app.version = status.version;
   app.status.sb = status.sb;
   app.widgets = await api('/api/widgets');
+  app.channel = status.channel; app.autoUpdate = status.autoUpdate;
   app.update = await api('/api/update').catch(() => app.update);
   await loadUserFonts();
   route();

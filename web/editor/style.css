@@ -371,3 +371,63 @@ small.err:empty { display: none; }
 .update-banner.busy { cursor: default; background: var(--field); color: var(--text); }
 
 .sheet-head p { white-space: pre-line; }
+
+/* ======================================================= Bibliothèque */
+.beta-tag { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); margin-left: auto; }
+.lib-bar { padding: 16px 28px 12px; border-bottom: 1px solid var(--sep); display: grid; gap: 12px; }
+.lib-head { display: flex; align-items: center; gap: 10px; }
+.lib-head h1 { font: 700 24px var(--font-display); letter-spacing: -.02em; margin: 0; }
+.search { display: flex; align-items: center; gap: 7px; background: var(--field); border-radius: 8px; padding: 0 9px; height: 28px; width: min(240px, 30vw); color: var(--text2); }
+.search:focus-within { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); }
+.search svg { width: 14px; height: 14px; }
+.search input[type=text] { flex: 1; background: none; box-shadow: none; padding: 0; color: var(--text); }
+.scope { display: flex; gap: 4px; flex-wrap: wrap; margin-left: -10px; }
+.scope button { border: 0; background: transparent; border-radius: 99px; padding: 4px 11px; font-weight: 500; color: var(--text2); transition: background .12s, color .12s; white-space: nowrap; }
+.scope button:hover { background: var(--field); color: var(--text); }
+.scope button.on { background: var(--accent); color: #fff; }
+.page-inner.lib { max-width: 1240px; padding-top: 6px; }
+.lib-title { font: 600 17px var(--font-display); letter-spacing: -.01em; margin: 24px 0 12px; }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px 18px; }
+.lib-open { display: block; width: 100%; border: 0; padding: 0; background: none; border-radius: 12px; }
+.lib-info { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px 0; }
+.lib-info > div { flex: 1; min-width: 0; }
+.lib-info b { display: block; font-weight: 600; }
+.lib-info small { display: block; color: var(--text2); font-size: 12px; line-height: 1.35; }
+
+/* Aperçu animé */
+.demo { position: relative; aspect-ratio: 16 / 10; width: 100%; border-radius: 12px; overflow: hidden; background: linear-gradient(150deg, #46536f, #6d5f86 55%, #8c6f86); box-shadow: 0 0 0 .5px var(--sep-strong); transition: box-shadow .15s; }
+.demo-frame { position: absolute; left: 50%; top: 50%; transform-origin: center; }
+.demo-frame iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; pointer-events: none; color-scheme: light; }
+.lib-open:hover .demo, .lib-open:focus-visible .demo, .theme-card:hover .demo, .theme-card:focus-visible .demo { box-shadow: 0 0 0 2px var(--accent), var(--shadow-lg); }
+.lib-open:focus-visible, .theme-card:focus-visible { outline: none; }
+.demo.big { aspect-ratio: 16 / 9; }
+.pack-shot { position: relative; }
+.pack-shot .demo + .demo { position: absolute; right: 0; left: 0; margin: auto; bottom: 1%; width: 74%; aspect-ratio: 2.1; background: none; box-shadow: none !important; overflow: visible; }
+.item-sheet { display: grid; gap: 14px; }
+.item-sheet > small { color: var(--text2); }
+.style-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.style-chip { display: inline-flex; align-items: center; gap: 7px; border: 0; background: var(--field); border-radius: 99px; padding: 4px 12px 4px 5px; }
+.style-chip:hover { background: var(--field-hover); }
+.style-chip i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(127,127,127,.4); }
+.style-chip.on { background: var(--accent-soft); box-shadow: 0 0 0 1.5px var(--accent); font-weight: 600; }
+.pack-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.pack-item span { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
+.pack-item b { font-weight: 500; }
+input[type=checkbox] { accent-color: var(--accent); }
+.empty h2 { margin: 0; font: 600 18px var(--font-display); }
+
+/* Clavier, contraste, mouvement et fenêtres étroites */
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); }
+@media (prefers-contrast: more) { :root { --text2: var(--text); --text3: var(--text); --sep: var(--text3); --sep-strong: var(--text2); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (max-width: 900px) {
+  .sidebar { width: 58px; }
+  .app-title b, .beta-tag, .item .name, .status span:last-child, .update-banner span { display: none; }
+  .side-label { font-size: 0; }
+  .item, .status { justify-content: center; }
+  .editor { grid-template-columns: minmax(300px, 340px) 1fr; }
+}
+
+textarea:not(.code) { field-sizing: content; max-height: 240px; }
+@media (max-width: 900px) { .item { margin-block: 3px; } }

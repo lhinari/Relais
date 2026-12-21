@@ -23,7 +23,7 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Français</b></p>
 
-Relais se branche sur le serveur WebSocket de Streamer.bot et transforme ses événements en widgets pour OBS et Meld : boîte d'alertes avec file d'attente, chat, objectifs, compteurs, minuteur de subathon, derniers événements, étiquettes et ton propre code. Il fait aussi tourner les **widgets personnalisés StreamElements**, en local. Chaque widget est une URL à coller dans une source navigateur ; sa taille se règle dans ton logiciel de stream.
+Relais se branche sur le serveur WebSocket de Streamer.bot et transforme ses événements en widgets pour OBS et Meld : alertes, chat, objectifs, jeux du chat, générique de fin, écrans de début, cadres de caméra et ton propre code. Choisis-en un dans la **bibliothèque**, prends un style, et c'est prêt. Il fait aussi tourner les **widgets personnalisés StreamElements**, en local. Chaque widget est une URL à coller dans une source navigateur ; sa taille se règle dans ton logiciel de stream.
 
 Tout tourne sur ton PC : pas de compte, pas de cloud, rien qui tombe en panne quand un service en ligne lâche. L'app est un programme natif en Rust (Tauri 2) qui consomme environ 35 Mo de RAM, avec un éditeur visuel, un aperçu en direct, des boutons de test pour chaque événement et des mises à jour automatiques.
 
@@ -33,16 +33,20 @@ Tout tourne sur ton PC : pas de compte, pas de cloud, rien qui tombe en panne qu
 
 <table>
   <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/library.png" alt="Une bibliothèque de 78 widgets prêts à l'emploi et 9 packs assortis"><br><sub>Une bibliothèque de 78 widgets prêts à l'emploi et 9 packs assortis</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/themes.png" alt="Douze styles, un clic"><br><sub>Douze styles, un clic</sub></td>
+  </tr>
+  <tr>
     <td width="50%" align="center"><img src="docs/screenshots/alerts.png" alt="Alertes : un style par événement, aperçu en direct"><br><sub>Alertes : un style par événement, aperçu en direct</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/themes.png" alt="Six thèmes, un clic"><br><sub>Six thèmes, un clic</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/games.png" alt="Jeux du chat : boss, roue, sondages, giveaways"><br><sub>Jeux du chat : boss, roue, sondages, giveaways</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/chat.png" alt="Chat avec badges et emotes"><br><sub>Chat avec badges et emotes</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/goal.png" alt="Des objectifs qui avancent seuls"><br><sub>Des objectifs qui avancent seuls</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/credits.png" alt="Un générique de fin qui remercie tous les participants"><br><sub>Un générique de fin qui remercie tous les participants</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/streamelements.png" alt="Widgets StreamElements, importés en local"><br><sub>Widgets StreamElements, importés en local</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/activity.png" alt="Activité en direct depuis Streamer.bot"><br><sub>Activité en direct depuis Streamer.bot</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/updates.png" alt="Mises à jour stables ou bêta, au choix"><br><sub>Mises à jour stables ou bêta, au choix</sub></td>
   </tr>
 </table>
 
@@ -58,6 +62,10 @@ Depuis la 1.3.0, Relais vérifie tout seul s'il existe une nouvelle version au l
 « Relais x.y.z disponible » apparaît alors en bas de la barre latérale : un clic télécharge la mise à jour,
 l'installe et relance Relais, sans rien désinstaller. Tu peux aussi vérifier dans **Réglages → Mises à jour**.
 
+**Stable ou bêta.** Dans **Réglages → Mises à jour**, choisis le canal : *Stable* pour les versions terminées, *Bêta*
+pour avoir les nouveautés en avance (avec parfois un bug). Relais peut aussi installer les mises à jour tout seul au lancement.
+Si tu reviens au canal Stable, tu gardes la bêta installée jusqu'à la prochaine version stable.
+
 Les versions 1.2.0 et plus anciennes n'ont pas cette fonction : installe une fois la 1.3.0 à la main.
 Si l'installateur propose de désinstaller l'ancienne version, choisis « Ne pas désinstaller ».
 
@@ -66,7 +74,7 @@ Si l'installateur propose de désinstaller l'ancienne version, choisis « Ne pas
 1. Dans Streamer.bot : **Servers/Clients → WebSocket Server**, coche **Auto Start**, puis clique sur **Start Server**
    (adresse 127.0.0.1, port 8080 par défaut).
 2. Dans Relais, le voyant en bas à gauche passe au vert.
-3. Crée un widget, règle-le, puis clique sur **Copier l'URL**.
+3. Ouvre la **Bibliothèque**, ajoute un widget (ou tout un pack assorti), règle-le, puis clique sur **Copier l'URL**.
 4. Dans OBS ou Meld, ajoute une **source navigateur** avec cette URL, à la taille de ton choix.
    Pour le son des alertes dans OBS, coche « Contrôler l'audio via OBS ».
 
@@ -87,12 +95,26 @@ dans **Réglages → Langue**.
 | Étiquette | Dernier follow, dernier sub, top bits, totaux de la session… |
 | Compteur | Compteur libre (morts, victoires…), piloté à la main ou depuis Streamer.bot. |
 | Minuteur | Compte à rebours, avec mode subathon (du temps ajouté par sub, bits, follow, raid). |
+| Générique de fin | Raids, nouveaux follows, subs, cadeaux, bits, modération et chat de la session. |
+| Classement | Les plus gros bavards, donateurs de bits, de subs ou de dons. |
+| Giveaway | Inscription par un mot dans le chat, tirage animé. |
+| Sondage | Le chat vote avec 1, 2, 3… Même sans affiliation. |
+| Roue | Lancée à la main, par une récompense de points de chaîne ou depuis Streamer.bot. |
+| Boss | Le chat le combat avec ses follows, subs, bits et dons. Il revient plus fort. |
+| Pluie d'emotes | Les emotes du chat tombent, flottent, sautent ou jaillissent. |
+| Bandeau défilant | Tes messages et les derniers noms défilent. |
+| Horloge | L'heure, la date ou la durée du live. |
+| Réseaux sociaux | Tes liens, en rotation ou en liste. |
+| Bienvenue | Salue chaque personne à son premier message. |
+| Ambiance | Neige, pétales, cœurs, lucioles… par-dessus ta scène. |
+| Scène | Écrans de début, de pause et de fin, avec compte à rebours. |
+| Cadre de caméra | Contour animé qui réagit aux événements. |
 | Personnalisé | Ton propre HTML/CSS/JS, ou un widget StreamElements importé (voir plus bas). |
 
 Les **dons** (StreamElements, Streamlabs, Ko-fi, TipeeeStream, Fourthwall) reçus par Streamer.bot sont aussi relayés :
 alertes, liste des derniers événements, étiquettes.
 
-Chaque widget propose des **thèmes**, un **CSS personnalisé**, l'**export et l'import**, la **duplication**,
+Les widgets existent en 12 **styles** assortis d'un bout à l'autre du live, avec un **CSS personnalisé**, l'**export et l'import**, la **duplication**,
 et **Ctrl+Z / Ctrl+Y** pour annuler et rétablir.
 
 Les boutons **Tester** n'agissent que sur l'aperçu de l'éditeur. Ils ne changent jamais les compteurs,
@@ -111,7 +133,7 @@ propre texte, image ou GIF, son, volume et durée. La liste propose les récompe
 ## Widgets StreamElements
 
 Les widgets personnalisés (« Custom widget ») créés pour StreamElements fonctionnent dans Relais.
-**Nouveau widget → Widget StreamElements…** (ou **Réglages → Importer un widget StreamElements**), puis :
+**Bibliothèque → Vierge ou importé → Widget StreamElements…** (ou **Réglages → Importer un widget StreamElements**), puis :
 
 - dépose le **.zip** du widget, ou choisis ses fichiers ou son dossier (HTML, CSS, JS, `fields.json`, `data.json`,
   images, sons, polices) ;
@@ -151,6 +173,10 @@ CPH.WebsocketBroadcastJson("{\"kind\":\"alert_skip\"}");                        
 ```
 
 - `name` : le nom du widget dans Relais, sans tenir compte des majuscules. Tu peux aussi donner son identifiant dans `widget`.
+- Giveaway : `{"kind":"giveaway","name":"…","action":"draw"}` (`open`, `close`, `draw`, `reset`).
+- Sondage : `{"kind":"poll","name":"…","action":"start"}` (`start`, `stop`, `reset`).
+- Roue : `{"kind":"wheel","name":"…"}`. Boss : `{"kind":"boss","name":"…","damage":50,"user":"Lina"}`.
+- Générique : `{"kind":"credits"}` le relance.
 - Actions du minuteur : `start`, `pause`, `toggle`, `reset`, `add`, `set`.
 - Contrôles de session : `session_reset` (remet les totaux à zéro) et `recent_clear` (vide l'historique).
 
@@ -179,6 +205,9 @@ npm run build    # crée l'installateur dans src-tauri/target/release/bundle/nsi
 1. Monte la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`.
 2. Lance `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Notes "Ce qui change"`.
 
+Une version comme `2.0.0` part sur le canal stable. Une version comme `2.1.0-beta.1` part seulement sur le canal bêta
+(« pre-release » GitHub). Les deux mettent à jour la release `beta-channel`, que lisent les Relais en bêta.
+
 Le script compile l'installateur, le signe pour les mises à jour, écrit `latest.json` et crée la release
 `vX.Y.Z` sur GitHub (avec `gh`). La clé de signature est dans `%USERPROFILE%\.tauri\relais-updater.key` :
 ne la publie jamais et garde-en une copie. Sans elle, les Relais installés ne pourront plus se mettre à jour.
@@ -195,5 +224,7 @@ Déplace le projet dans un dossier court, ou définis `CARGO_TARGET_DIR` vers un
 - `src-tauri/src/update.rs` : mises à jour automatiques (GitHub Releases).
 - `src-tauri/src/se.rs` et `web/static/se.js` : compatibilité avec les widgets StreamElements.
 - `web/editor/` : interface de l'éditeur (`i18n.js` : traductions).
-- `web/widgets/` et `web/static/` : widgets chargés par OBS/Meld (JavaScript pur, sans framework).
+- `web/editor/presets.js` : styles, bibliothèque et packs.
+- `web/static/` : widgets chargés par OBS/Meld (JavaScript pur, sans framework) et polices libres fournies
+  (licences dans `web/static/fonts/licenses/`).
 - `src-tauri/installer/` : images de l'installateur (`sidebar.bmp` 164×314, `header.bmp` 150×57).

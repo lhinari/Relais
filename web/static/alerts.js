@@ -1,21 +1,24 @@
-import { boot, fill, esc, setCss } from './runtime.js';
+import { boot, fill, esc, setCss, hexA } from './runtime.js';
 import { withDefaults } from './defaults.js';
+import { glyph } from './glyphs.js';
+import { Fx } from './fx.js';
 
-const stage = document.getElementById('stage');
+const stage = document.getElementById('root');
 const root = document.documentElement;
 const queue = [];
 let cfg = null;
+let fx = null;
 let current = null; // { el, timer, audio, done }
 
 function applyStyle() {
   const s = cfg.style;
   const vars = {
     '--font': `'${s.font}'`, '--size': s.size + 'px', '--weight': s.weight,
-    '--color': s.color, '--accent': s.accent, '--msg-size': s.msgSize + 'px',
+    '--color': s.color, '--accent': s.accent, '--accent2': s.accent2, '--bg': hexA(s.cardColor, s.cardOpacity), '--radius': s.cardRadius + 'px', '--pad': '26px', '--msg-size': s.msgSize + 'px',
     '--msg-color': s.msgColor, '--img': s.imageSize + 'px', '--speed': s.speed + 's',
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-  document.body.className = `layout-${s.layout} pos-${s.overPos || 'center'}` + (s.shadow ? ' shadow' : '');
+  document.body.className = `layout-${s.layout} pos-${s.overPos || 'center'}` + (s.shadow ? ' shadow' : '') + (s.card ? ' carded' : '');
   setCss('custom-css', cfg.css);
 }
 
@@ -45,19 +48,33 @@ function resolve(ev) {
   return out;
 }
 
+const FX_SHAPES = { confetti: ['rect', 'rect', 'dot'], hearts: ['heart'], stars: ['star', 'star', 'dot'] };
+
+/** Salve de particules à l'arrivée de l'alerte, plus fournie pour les gros événements. */
+function celebrate(ev) {
+  const shapes = FX_SHAPES[cfg.style.fx];
+  if (!shapes) return;
+  fx ||= new Fx();
+  const big = ['giftbomb', 'raid'].includes(ev.kind) || (ev.kind === 'cheer' && ev.amount >= 1000);
+  fx.burst({ shapes, count: big ? 170 : 80, power: big ? 1.2 : .85, colors: [cfg.style.accent, cfg.style.accent2, '#ffffff', cfg.style.color] });
+}
+
 const isVideo = url => /\.(webm|mp4|mov|m4v)(\?|$)/i.test(url);
 
 function show(ev, a) {
   const el = document.createElement('div');
   el.className = 'alert';
+  el.dataset.event = ev.kind;
   let media = '';
   if (a.image) {
     media = isVideo(a.image)
       ? `<video src="${esc(a.image)}" autoplay playsinline ${a.sound ? 'muted' : ''}></video>`
       : `<img src="${esc(a.image)}" alt="">`;
   }
+  else if (cfg.style.icon) media = `<div class="emblem">${glyph(ev.kind)}</div>`;
+  const kicker = cfg.style.kicker && a.kicker ? `<div class="kicker">${fill(a.kicker, ev, false)}</div>` : '';
   const msg = a.showMessage && ev.message ? `<div class="msg">${esc(ev.message)}</div>` : '';
-  el.innerHTML = `${media ? `<div class="media">${media}</div>` : ''}<div class="text"><div class="title">${fill(a.text, ev)}</div>${msg}</div>`;
+  el.innerHTML = `${media ? `<div class="media">${media}</div>` : ''}<div class="text">${kicker}<div class="title">${fill(a.text, ev)}</div>${msg}</div>`;
   // Le texte peut apparaître après l'image et disparaître avant la fin de l'alerte.
   const textEl = el.querySelector('.text');
   const textDelay = Math.max(0, Number(a.textDelay) || 0);
@@ -71,6 +88,7 @@ function show(ev, a) {
   if (vid) vid.volume = Math.min(1, (Number(a.volume) || 0) / 100);
   el.style.animation = `in-${cfg.style.animIn} var(--speed) both`;
   stage.replaceChildren(el);
+  celebrate(ev);
 
   let audio = null;
   if (a.sound) {

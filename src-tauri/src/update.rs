@@ -19,8 +19,18 @@ pub struct Updates {
     busy: Mutex<()>,
 }
 
-fn updater(st: &AppState) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
-    let mut b = st.app.updater_builder();
+/// Dernière version stable (la release « Latest » de GitHub).
+const STABLE: &str = "https://github.com/lhinari/Relais/releases/latest/download/latest.json";
+/// Dernière version toutes canaux confondus : fichier remplacé par scripts/release.ps1 à chaque publication.
+const BETA: &str = "https://github.com/lhinari/Relais/releases/download/beta-channel/latest.json";
+
+/// Adresses interrogées, dans l'ordre. Sans fichier bêta, on retombe sur la version stable.
+fn endpoints(channel: &str) -> &'static [&'static str] {
+    if channel == "beta" { &[BETA, STABLE] } else { &[STABLE] }
+}
+
+fn updater(st: &AppState, channel: &str) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
+    let mut b = st.app.updater_builder().endpoints(endpoints(channel).iter().filter_map(|u| u.parse().ok()).collect())?;
     // Pour tester sans publier : RELAIS_UPDATE_URL=http://.../latest.json
     if let Ok(url) = std::env::var("RELAIS_UPDATE_URL") {
         if let Ok(u) = url.parse() {
@@ -33,7 +43,8 @@ fn updater(st: &AppState) -> tauri_plugin_updater::Result<tauri_plugin_updater::
 /// Interroge GitHub et mémorise le résultat.
 pub async fn check(st: &Arc<AppState>) -> Value {
     let current = st.app.package_info().version.to_string();
-    let res = match updater(st) {
+    let channel = st.cfg.read().await.channel.clone();
+    let res = match updater(st, &channel) {
         Ok(u) => u.check().await,
         Err(e) => Err(e),
     };
@@ -103,3 +114,18 @@ pub async fn install(st: Arc<AppState>) -> Result<(), String> {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channels() {
+        assert_eq!(endpoints("stable"), [STABLE]);
+        assert_eq!(endpoints("beta"), [BETA, STABLE]);
+        assert_eq!(endpoints(""), [STABLE]);
+        for u in endpoints("beta") {
+            assert!(u.parse::<tauri::Url>().is_ok());
+        }
+    }
+}

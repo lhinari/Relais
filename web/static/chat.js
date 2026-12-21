@@ -1,7 +1,7 @@
 import { boot, esc, setCss, hexA } from './runtime.js';
 import { withDefaults } from './defaults.js';
 
-const box = document.getElementById('chat');
+const box = document.getElementById('root');
 const root = document.documentElement;
 const PALETTE = ['#ff6b8b', '#ffb84d', '#ffe066', '#7ee081', '#4dd4ff', '#7aa2ff', '#c084fc', '#ff8fd1', '#5eead4'];
 let cfg = null;

@@ -249,6 +249,8 @@ pub fn normalize(source: &str, kind: &str, data: &Value) -> Option<Value> {
             "login": s(data, &["user_login", "target_user_login", "user.login", "userName", "user_name"]).map(|l| l.to_lowercase()),
             "userId": s(data, &["user_id", "target_user_id", "user.id", "userId"]),
         }),
+        "StreamOnline" => json!({ "id": new_id(), "platform": p, "kind": "stream_online" }),
+        "StreamOffline" => json!({ "id": new_id(), "platform": p, "kind": "stream_offline" }),
         "ChatCleared" => json!({ "id": new_id(), "platform": p, "kind": "chat_clear" }),
         _ => return None,
     };
@@ -284,7 +286,8 @@ pub fn wanted() -> Value {
     json!({
         "Twitch": [
             "Follow", "Sub", "ReSub", "GiftSub", "GiftBomb", "Cheer", "Raid", "RewardRedemption",
-            "ChatMessage", "ChatMessageDeleted", "UserTimedOut", "UserBanned", "ChatCleared"
+            "ChatMessage", "ChatMessageDeleted", "UserTimedOut", "UserBanned", "ChatCleared",
+            "StreamOnline", "StreamOffline"
         ],
         "General": ["Custom"],
         "StreamElements": ["Tip"],

@@ -1,5 +1,6 @@
-import { boot, fill, esc, setCss, applyTextStyle } from './runtime.js';
-import { withDefaults, EVENT_ICONS } from './defaults.js';
+import { boot, fill, setCss, applyTextStyle } from './runtime.js';
+import { withDefaults } from './defaults.js';
+import { glyph } from './glyphs.js';
 
 const root = document.getElementById('root');
 let cfg = null, recent = [];
@@ -13,7 +14,7 @@ function render() {
   root.replaceChildren(...items.map(ev => {
     const el = document.createElement('div');
     el.className = 'tw';
-    el.innerHTML = (cfg.showIcons ? `<span class="ico">${esc(EVENT_ICONS[ev.kind] || '•')}</span>` : '') + `<span>${fill(cfg.texts[ev.kind] || '{user}', ev)}</span>`;
+    el.innerHTML = (cfg.showIcons ? `<span class="ico">${glyph(ev.kind)}</span>` : '') + `<span>${fill(cfg.texts[ev.kind] || '{user}', ev)}</span>`;
     if (!seen.has(ev.id) && !first && cfg.anim !== 'none') el.style.animation = `in-${cfg.anim} .5s both`;
     seen.add(ev.id);
     return el;

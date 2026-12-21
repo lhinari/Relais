@@ -1,6 +1,6 @@
 [package]
 name = "relais"
-version = "1.4.1"
+version = "2.0.0-beta.1"
 description = "Gestionnaire local d'alertes et de widgets pour Streamer.bot"
 edition = "2021"
 
@@ -26,6 +26,7 @@ tokio-tungstenite = "0.26"
 futures-util = "0.3"
 sha2 = "0.10"
 base64 = "0.22"
+getrandom = "0.3"
 rust-embed = "8"
 mime_guess = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }

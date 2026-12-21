@@ -4,7 +4,7 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const fmtNum = v => (typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v)).toLocaleString('fr-FR') : v);
+const fmtNum = v => (typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v)).toLocaleString() : v);
 
 /** Remplace {user}, {amount}… et met les valeurs en évidence. */
 export function fill(tpl, ev, highlight = true) {
@@ -35,7 +35,7 @@ export function hexA(hex, pct) {
 export function applyTextStyle(st, el = document.documentElement) {
   const vars = {
     '--font': `'${st.font}'`, '--size': st.size + 'px', '--weight': st.weight, '--color': st.color,
-    '--accent': st.accent, '--align': st.align, '--bg': st.bg ? hexA(st.bgColor, st.bgOpacity) : 'transparent',
+    '--accent': st.accent, '--accent2': st.accent2 || st.accent, '--align': st.align, '--bg': st.bg ? hexA(st.bgColor, st.bgOpacity) : 'transparent',
     '--radius': st.radius + 'px', '--pad': st.bg ? st.padding + 'px' : '0px',
     '--justify': { left: 'flex-start', center: 'center', right: 'flex-end' }[st.align] || 'center',
   };
@@ -56,7 +56,39 @@ async function loadFonts() {
 
 export const isPreview = new URLSearchParams(location.search).get('preview') === '1';
 
+export const isDemo = location.pathname.startsWith('/demo/');
+
+/** Participants de la session : [{ name, color, role, messages, follow, sub, gifts, bits, tips, raid }]. */
+export let getPeople = async () => {
+  try {
+    const r = await fetch('/api/people' + (isPreview ? '?preview=1' : ''), { cache: 'no-store' });
+    return r.ok ? await r.json() : [];
+  } catch { return []; }
+};
+
+/** Liste « a, b, c » → ensemble en minuscules. */
+export const nameSet = s => new Set(String(s || '').split(/[,\n]/).map(x => x.trim().toLowerCase()).filter(Boolean));
+export const toLines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+
+/** Relance une animation CSS par classe. */
+export function replay(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+/** Appelé quand la source redevient visible dans OBS. */
+export function onSourceActive(fn) {
+  addEventListener('obsSourceActiveChanged', e => { if (e.detail?.active) fn(); });
+}
+
 export function boot({ onSettings, onEvent, onState }) {
+  if (isDemo) {
+    // Démonstration de la bibliothèque : réglages et événements fictifs, sans connexion.
+    loadFonts();
+    import('/static/demo.js').then(d => { getPeople = async () => d.people(); d.run({ onSettings, onEvent, onState }); });
+    return 'demo';
+  }
   const id = location.pathname.split('/').pop();
   async function load() {
     try {

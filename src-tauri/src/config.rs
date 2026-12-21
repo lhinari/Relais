@@ -40,12 +40,22 @@ pub struct Config {
     pub widgets: Vec<Widget>,
     /// Langue de l'interface : "" = celle de Windows, sinon "en" ou "fr".
     pub lang: String,
+    /// Canal de mise à jour : "stable" ou "beta".
+    pub channel: String,
+    /// Installer sans demander les mises à jour trouvées au lancement.
+    #[serde(rename = "autoUpdate")]
+    pub auto_update: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { port: 7474, sb: SbConfig::default(), widgets: Vec::new(), lang: String::new() }
+        Self { port: 7474, sb: SbConfig::default(), widgets: Vec::new(), lang: String::new(), channel: default_channel().into(), auto_update: false }
     }
+}
+
+/// Quelqu'un qui installe une bêta à la main reste sur le canal bêta.
+pub fn default_channel() -> &'static str {
+    if env!("CARGO_PKG_VERSION").contains('-') { "beta" } else { "stable" }
 }
 
 /// Langue effective : le choix de l'utilisateur, sinon celle du système (anglais par défaut).

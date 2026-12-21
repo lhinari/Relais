@@ -37,6 +37,8 @@ impl AppState {
     pub async fn ingest(&self, mut ev: Value, test: bool) {
         if let Some(o) = ev.as_object_mut() {
             o.entry("ts").or_insert_with(|| json!(crate::stats::now_ms()));
+            // Hasard des tirages (giveaway, roue), toujours choisi ici.
+            o.insert("rand".into(), json!(random()));
         }
         let widgets = self.cfg.read().await.widgets.clone();
         if !test {
@@ -66,6 +68,15 @@ impl AppState {
         *self.sb_status.write().await = v.clone();
         self.broadcast(json!({ "type": "status", "sb": v }));
     }
+}
+
+/// Nombre aléatoire entre 0 et 1 (source du système).
+fn random() -> f64 {
+    let mut b = [0u8; 8];
+    if getrandom::fill(&mut b).is_err() {
+        return 0.5;
+    }
+    (u64::from_le_bytes(b) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);

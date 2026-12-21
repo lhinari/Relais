@@ -85,7 +85,22 @@ pub fn run() {
             let st2 = state.clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(8)).await;
-                update::check(&st2).await;
+                let found = update::check(&st2).await;
+                // Seulement au lancement : Relais ne redémarre jamais tout seul en plein live.
+                if found["state"] == "available" && st2.cfg.read().await.auto_update {
+                    let _ = update::install(st2).await;
+                }
+            });
+            // Le chat met à jour les participants sans enregistrer à chaque message.
+            let st3 = state.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                    let mut s = st3.store.write().await;
+                    if std::mem::take(&mut s.dirty) {
+                        s.save(&st3.store_path);
+                    }
+                }
             });
             tauri::async_runtime::spawn(sb::run(state));
 
