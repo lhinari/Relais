@@ -8,6 +8,7 @@
 use crate::state::AppState;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tauri::Manager;
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
 
@@ -77,11 +78,31 @@ pub async fn last(st: &Arc<AppState>) -> Value {
     }
 }
 
+/// Fichier qui retient, le temps d'une mise à jour, si la fenêtre était affichée.
+const REOPEN: &str = "reopen";
+
+/// Lu une seule fois au lancement : Some(true) si la fenêtre était affichée avant la mise à jour.
+pub fn was_visible(data_dir: &std::path::Path) -> Option<bool> {
+    let path = data_dir.join(REOPEN);
+    let v = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(path);
+    Some(v.trim() == "1")
+}
+
 /// Télécharge et installe la mise à jour trouvée. Sous Windows, Relais se ferme
 /// pendant l'installation puis se relance.
 pub async fn install(st: Arc<AppState>) -> Result<(), String> {
     let _guard = st.updates.busy.try_lock().map_err(|_| "Installation déjà en cours".to_string())?;
-    let up = st.updates.pending.lock().await.take().ok_or("Aucune mise à jour à installer")?;
+    let Some(up) = st.updates.pending.lock().await.clone() else {
+        let v = last(&st).await;
+        st.broadcast(json!({ "type": "update", "update": v, "failed": true }));
+        return Err("Aucune mise à jour à installer".into());
+    };
+    // L'installation ferme Relais d'un coup : tout doit être enregistré avant.
+    st.flush(true).await;
+    let reopen = st.cfg_path.with_file_name(REOPEN);
+    let visible = st.app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+    let _ = std::fs::write(&reopen, if visible { "1" } else { "0" });
     let tx = st.tx.clone();
     let mut got: u64 = 0;
     let mut last_pct = u64::MAX;
@@ -106,9 +127,10 @@ pub async fn install(st: Arc<AppState>) -> Result<(), String> {
             st.app.restart();
         }
         Err(e) => {
-            let v = json!({ "state": "error", "current": st.app.package_info().version.to_string(), "detail": e.to_string() });
-            *st.updates.last.lock().await = v.clone();
-            let _ = st.tx.send(json!({ "type": "update", "update": v }).to_string());
+            // La mise à jour reste proposée : on peut réessayer.
+            let _ = std::fs::remove_file(&reopen);
+            let v = last(&st).await;
+            st.broadcast(json!({ "type": "update", "update": v, "failed": true }));
             Err(e.to_string())
         }
     }

@@ -124,6 +124,9 @@ pub struct Store {
     /// Des messages de chat ont changé `people` sans provoquer d'enregistrement.
     #[serde(skip)]
     pub dirty: bool,
+    /// Un vrai changement attend d'être enregistré (voir `AppState::flush`).
+    #[serde(skip)]
+    pub changed: bool,
 }
 
 pub fn now_ms() -> i64 {
@@ -223,19 +226,7 @@ impl Boss {
 
 impl Store {
     pub fn load(path: &std::path::Path) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
-    }
-
-    pub fn save(&self, path: &std::path::Path) {
-        let tmp = path.with_extension("json.tmp");
-        if let Ok(bytes) = serde_json::to_vec(self) {
-            if std::fs::write(&tmp, bytes).is_ok() {
-                let _ = std::fs::rename(tmp, path);
-            }
-        }
+        crate::config::read_json(path).unwrap_or_default()
     }
 
     fn person(&mut self, ev: &Value) -> Option<&mut Person> {
@@ -311,7 +302,8 @@ impl Store {
     fn timer_add(&mut self, w: &Widget, ms: i64) {
         let t = self.timer(w);
         if t.running {
-            t.ends_at += ms;
+            // Déjà arrivé à zéro : le temps ajouté compte à partir de maintenant.
+            t.ends_at = t.ends_at.max(now_ms()) + ms;
         } else {
             t.remaining = (t.remaining + ms).max(0);
         }
@@ -404,6 +396,7 @@ impl Store {
                                 ("follows", "follow") => 1.0,
                                 ("subs", _) => subs,
                                 ("bits", "cheer") => amount,
+                                ("tips", "tip") => amount,
                                 ("raids", "raid") => 1.0,
                                 ("redeems", "redeem") => 1.0,
                                 _ => 0.0,
@@ -417,6 +410,7 @@ impl Store {
                                 "follow" => setting(w, "perFollow").unwrap_or(0.0),
                                 "cheer" => setting(w, "perBits").unwrap_or(0.0) * amount / 100.0,
                                 "raid" => setting(w, "perRaid").unwrap_or(0.0),
+                                "tip" => setting(w, "perTip").unwrap_or(0.0) * amount,
                                 _ => setting(w, "perSub").unwrap_or(0.0) * subs,
                             };
                             let running = self.timers.get(&w.id).is_some_and(|t| t.running);
@@ -632,6 +626,19 @@ mod tests {
         assert_eq!(s.session.subs, 5.0);
         assert_eq!(s.recent.len(), 2);
         assert_eq!(s.top_cheer.as_ref().unwrap()["user"], "C");
+    }
+
+    #[test]
+    fn tips_feed_goals_and_timers() {
+        let ws = vec![w("goal", "g", json!({"source":"tips"})), w("timer", "t", json!({"minutes":1,"subathon":true,"perTip":10}))];
+        let mut s = Store::default();
+        s.apply(&json!({"kind":"timer","action":"start"}), &ws);
+        // Le minuteur est arrivé à zéro depuis longtemps.
+        s.timers.get_mut("t").unwrap().ends_at = now_ms() - 600_000;
+        s.apply(&json!({"kind":"tip","amount":4.5,"user":"A"}), &ws);
+        assert_eq!(s.goals["g"], 4.5);
+        let left = s.timers["t"].ends_at - now_ms();
+        assert!((44_000..=45_000).contains(&left), "{left}");
     }
 
     #[test]

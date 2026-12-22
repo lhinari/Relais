@@ -18,6 +18,7 @@ pub struct AppState {
     /// État d'aperçu : réel + événements de test, utilisé dans l'éditeur.
     pub preview: RwLock<Store>,
     pub store_path: PathBuf,
+    pub flushing: tokio::sync::Mutex<()>,
     pub updates: crate::update::Updates,
 }
 
@@ -26,10 +27,32 @@ impl AppState {
         let _ = self.tx.send(v.to_string());
     }
 
-    pub async fn save(&self) {
-        let cfg = self.cfg.read().await;
-        if let Err(e) = cfg.save(&self.cfg_path) {
+    /// Enregistre la config. Renvoie false en cas d'échec (disque plein…).
+    pub async fn save(&self) -> bool {
+        // Accès exclusif : deux enregistrements en même temps écriraient dans le même fichier.
+        let cfg = self.cfg.write().await;
+        let res = cfg.save(&self.cfg_path);
+        if let Err(e) = &res {
             eprintln!("échec de sauvegarde de la config : {e}");
+        }
+        res.is_ok()
+    }
+
+    /// Enregistre l'état s'il a changé. `chat` : aussi quand seuls des messages sont arrivés.
+    pub async fn flush(&self, chat: bool) {
+        let _one = self.flushing.lock().await;
+        let bytes = {
+            let mut s = self.store.write().await;
+            if !s.changed && !(chat && s.dirty) {
+                return;
+            }
+            s.changed = false;
+            s.dirty = false;
+            serde_json::to_vec(&*s)
+        };
+        let ok = bytes.is_ok_and(|b| crate::config::write_safe(&self.store_path, &b).is_ok());
+        if !ok {
+            self.store.write().await.changed = true;
         }
     }
 
@@ -44,7 +67,7 @@ impl AppState {
         if !test {
             let mut real = self.store.write().await;
             if real.apply(&ev, &widgets) {
-                real.save(&self.store_path);
+                real.changed = true;
                 self.broadcast(json!({ "type": "state", "preview": false, "state": real.to_json() }));
             }
         }

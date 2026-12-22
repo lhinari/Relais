@@ -1,5 +1,5 @@
 import { ALERT_KINDS, LABEL_SOURCES, withDefaults } from '/static/defaults.js';
-import { icon, iconEl } from '/editor/icons.js';
+import { icon, isIcon } from '/editor/icons.js';
 import { themesFor, applyTheme, STYLES, GOAL_BARS, CATEGORIES, LIBRARY, PACKS, packSettings, build } from '/editor/presets.js';
 import { BRANDS } from '/static/brands.js';
 import { tr, trDeep, trCode, setLang, lang, LANGS, chosenLang } from '/editor/i18n.js';
@@ -8,7 +8,7 @@ import { tr, trDeep, trCode, setLang, lang, LANGS, chosenLang } from '/editor/i1
 
 const $ = (sel, el = document) => el.querySelector(sel);
 
-/** h('div.cls', {attrs}, enfants…) — les chaînes commençant par '<svg' sont insérées comme icônes. */
+/** h('div.cls', {attrs}, enfants…) — les icônes (icon('…')) sont insérées comme images. */
 function h(tag, attrs = {}, ...kids) {
   const [name, ...classes] = tag.split('.');
   const el = document.createElement(name || 'div');
@@ -24,7 +24,7 @@ function h(tag, attrs = {}, ...kids) {
   }
   for (const kid of kids.flat(Infinity)) {
     if (kid === null || kid === undefined || kid === false) continue;
-    if (typeof kid === 'string' && kid.startsWith('<svg')) el.append(svg(kid));
+    if (isIcon(kid)) el.append(svg(kid));
     else el.append(kid instanceof Node ? kid : typeof kid === 'string' ? tr(kid) : String(kid));
   }
   return el;
@@ -175,13 +175,14 @@ async function installUpdate() {
   if (!ok) return;
   app.update = { ...u, state: 'downloading', pct: 0 };
   renderSidebar();
-  await api('/api/update/install', 'POST').catch(() => hud('Installation impossible', false));
+  await api('/api/update/install', 'POST').catch(() => setUpdate(u, true));
 }
 
-function setUpdate(u) {
+function setUpdate(u, failed) {
   if (!u) return;
+  if (failed) hud('Installation impossible', false);
   // Ne pas écraser la progression par un ancien résultat.
-  if ((app.update.state === 'downloading' || app.update.state === 'installing') && u.state === 'available') return;
+  else if ((app.update.state === 'downloading' || app.update.state === 'installing') && u.state === 'available') return;
   app.update = u;
   renderSidebar();
   if (location.hash === '#/settings') refreshUpdateCell();
@@ -273,7 +274,7 @@ function connectWs() {
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'update') setUpdate(m.update);
+    if (m.type === 'update') setUpdate(m.update, m.failed);
     if (m.type === 'status') { app.status.sb = m.sb; renderSidebar(); if (location.hash === '#/connection') refreshConnStatus(); }
     if (m.type === 'event' && m.event && !String(m.event.kind).startsWith('chat_')) {
       app.feed.unshift({ ev: m.event, test: m.test, at: new Date() });
@@ -484,6 +485,12 @@ function renderLibrary() {
     h('div.page', {}, h('div.page-inner.lib', {}, results)));
 }
 
+/** Nom de fichier d'une adresse de média (un « % » isolé ne fait pas échouer l'affichage). */
+function mediaName(url) {
+  const n = url.split('/').pop();
+  try { return decodeURIComponent(n); } catch { return n; }
+}
+
 function mediaUrls(settings) {
   return [...new Set((JSON.stringify(settings).match(/\/media\/[^"\\]+/g) || []))];
 }
@@ -515,8 +522,10 @@ function importWidget() {
       if (!data.widget || !KINDS[data.widget.kind]) throw new Error('format');
       let json = JSON.stringify(data.widget.settings || {});
       for (const [url, dataUrl] of Object.entries(data.media || {})) {
+        // Seulement un média contenu dans le fichier, jamais une adresse.
+        if (!/^data:/i.test(dataUrl)) continue;
         const blob = await (await fetch(dataUrl)).blob();
-        const name = decodeURIComponent(url.split('/').pop());
+        const name = mediaName(url);
         const res = await api(`/api/media/${encodeURIComponent(name)}`, 'POST', blob);
         json = json.split(JSON.stringify(url).slice(1, -1)).join(res.url);
       }
@@ -536,6 +545,7 @@ async function duplicateWidget(w) {
 async function deleteWidget(w) {
   const ok = await confirmSheet(`Supprimer « ${w.name} » ?`, 'Son URL ne fonctionnera plus dans OBS ou Meld. Les médias restent dans la médiathèque.', 'Supprimer');
   if (!ok) return;
+  clearTimeout(saveTimers[w.id]);
   await api(`/api/widgets/${w.id}`, 'DELETE');
   app.widgets = app.widgets.filter(x => x.id !== w.id);
   location.hash = app.widgets[0] ? `#/w/${app.widgets[0].id}` : '#/';
@@ -606,8 +616,8 @@ function seFieldsForm(s) {
   return out;
 }
 
-let codeTimer;
 function codeCell(obj, key, opts = {}) {
+  const w = app.current;
   const err = h('small.err');
   const ta = h('textarea.code', {
     value: opts.get ? opts.get() : (obj[key] ?? ''), spellcheck: false, placeholder: opts.placeholder || '',
@@ -617,8 +627,7 @@ function codeCell(obj, key, opts = {}) {
       const msg = opts.set ? opts.set(v) : ((obj[key] = v), '');
       err.textContent = msg || '';
       if (msg && !opts.saveAnyway) return;
-      clearTimeout(codeTimer);
-      codeTimer = setTimeout(scheduleSave, 700);
+      scheduleSave(w, 700);
     },
   });
   ta.addEventListener('keydown', e => {
@@ -699,7 +708,7 @@ async function createFromSE(p, fallback) {
 async function importSEFiles(files, status) {
   const texts = [], media = [];
   let fallback = '';
-  status.textContent = 'Import en cours…';
+  status.textContent = tr('Import en cours…');
   for (const f of files) {
     const path = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
     if (/\.zip$/i.test(f.name)) {
@@ -732,10 +741,10 @@ function importSESheet() {
   const run = async files => {
     if (!files.length) return;
     try { await importSEFiles(files, status); }
-    catch (e) { status.textContent = e.message || 'Import impossible'; status.style.color = 'var(--red, #ff453a)'; }
+    catch (e) { status.textContent = tr(e.message || 'Import impossible'); status.style.color = 'var(--red, #ff453a)'; }
   };
-  const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: () => run([...fileIn.files]) });
-  const dirIn = h('input', { type: 'file', style: 'display:none', onchange: () => run([...dirIn.files]) });
+  const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: () => { const f = [...fileIn.files]; fileIn.value = ''; run(f); } });
+  const dirIn = h('input', { type: 'file', style: 'display:none', onchange: () => { const f = [...dirIn.files]; dirIn.value = ''; run(f); } });
   dirIn.setAttribute('webkitdirectory', '');
   const drop = h('div.dropzone', { style: 'margin:0;padding:26px' },
     h('div', { style: 'font-size:28px;opacity:.6' }, icon('import')),
@@ -784,12 +793,12 @@ function pasteSESheet() {
 
 // =================================================================== enregistrement & annuler
 
-let saveTimer;
-function scheduleSave() {
-  const w = app.current;
+// Un minuteur par widget : passer vite à un autre widget ne perd pas la dernière modification.
+const saveTimers = {};
+function scheduleSave(w = app.current, delay = 200) {
   if (!w) return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => api(`/api/widgets/${w.id}`, 'PUT', { name: w.name, settings: w.settings }).catch(() => hud('Échec de l\'enregistrement', false)), 200);
+  clearTimeout(saveTimers[w.id]);
+  saveTimers[w.id] = setTimeout(() => api(`/api/widgets/${w.id}`, 'PUT', { name: w.name, settings: w.settings }).catch(() => hud('Échec de l\'enregistrement', false)), delay);
   updateUndoButtons();
 }
 
@@ -888,8 +897,9 @@ function field(obj, key, def) {
       break;
     }
     case 'number': {
-      const input = h('input', { type: 'number', min, max, step, value: obj[key], onchange: e => set(e.target.value === '' ? '' : Number(e.target.value)) });
-      const bump = d => { const v = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, (Number(input.value) || 0) + d * step)); input.value = v; set(v); };
+      const clamp = v => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
+      const input = h('input', { type: 'number', min, max, step, value: obj[key], onchange: e => { if (e.target.value === '') return set(''); const v = clamp(Number(e.target.value)); e.target.value = v; set(v); } });
+      const bump = d => { const v = clamp(+((Number(input.value) || 0) + d * step).toFixed(4)); input.value = v; set(v); };
       ctl = h('div.stepper', {}, h('button', { onclick: () => bump(-1) }, '−'), input, h('button', { onclick: () => bump(1) }, '+'));
       break;
     }
@@ -941,7 +951,7 @@ function field(obj, key, def) {
         const url = obj[key];
         ctl.replaceChildren(
           mediaThumb(url),
-          h(`span.mname${url ? '.set' : ''}`, { title: url || '' }, url ? decodeURIComponent(url.split('/').pop()) : (placeholder || 'Aucun')),
+          h(`span.mname${url ? '.set' : ''}`, { title: url || '' }, url ? mediaName(url) : (placeholder || 'Aucun')),
           h('button.btn.sm', { onclick: () => mediaPicker(def.accept, u => { set(u); draw(); }) }, 'Choisir…'),
           url && h('button.btn.plain.icon.sm', { title: 'Retirer', onclick: () => { set(''); draw(); } }, icon('x')));
       };
@@ -969,7 +979,7 @@ async function mediaPicker(accept, onPick) {
   const fileInput = h('input', {
     type: 'file', multiple: true, style: 'display:none',
     accept: { audio: 'audio/*', font: '.ttf,.otf,.woff,.woff2', image: 'image/*,video/*' }[accept] || '',
-    onchange: async e => { await uploadFiles(e.target.files); refresh(); },
+    onchange: async e => { const inp = e.target; await uploadFiles(inp.files); inp.value = ''; refresh(); },
   });
   async function refresh() {
     const list = (await api('/api/media')).filter(m => !accept || ACCEPT[accept].some(re => re.test(m.name)));
@@ -1211,7 +1221,7 @@ const FORMS = {
     'Objectif': () => [
       ...group('Objectif', [
         field(s, 'title', { label: 'Titre', stack: true, placeholder: 'Objectif de follows' }),
-        field(s, 'source', { label: 'Compte', type: 'select', options: { follows: 'Follows', subs: 'Subs (tous types)', bits: 'Bits', raids: 'Raids', redeems: 'Points de chaîne', custom: 'Manuel / Streamer.bot' } }),
+        field(s, 'source', { label: 'Compte', type: 'select', options: { follows: 'Follows', subs: 'Subs (tous types)', bits: 'Bits', tips: 'Dons', raids: 'Raids', redeems: 'Points de chaîne', custom: 'Manuel / Streamer.bot' } }),
         field(s, 'target', { label: 'Cible', type: 'number', min: 1, max: 1e9 }),
         field(s, 'format', { label: 'Texte dans la barre', stack: true, type: 'textarea', vars: ['{current}', '{target}', '{percent}', '{remaining}'] }),
       ], 'La valeur actuelle se règle dans le panneau sous l\'aperçu.'),
@@ -1542,6 +1552,7 @@ const FORMS = {
         field(s, 'perBits', { label: 'Par 100 bits (s)', type: 'number', min: 0, max: 3600, step: 5 }),
         field(s, 'perFollow', { label: 'Par follow (s)', type: 'number', min: 0, max: 3600, step: 5 }),
         field(s, 'perRaid', { label: 'Par raid (s)', type: 'number', min: 0, max: 3600, step: 10 }),
+        field(s, 'perTip', { label: 'Par euro ou dollar donné (s)', type: 'number', min: 0, max: 3600, step: 5 }),
       ], 'Le temps n\'est ajouté que lorsque le minuteur tourne.'),
     ],
     'Style': () => textStyleGroups(s.style),
@@ -1611,7 +1622,7 @@ function dockContent(w) {
       const val = h('input', { type: 'number', min: 0, style: 'width:80px' });
       api('/api/state').then(st => { val.value = st.goals?.[w.id] || 0; });
       const src = w.settings.source;
-      const testKind = { follows: 'follow', subs: 'sub', bits: 'cheer', raids: 'raid', redeems: 'redeem' }[src];
+      const testKind = { follows: 'follow', subs: 'sub', bits: 'cheer', tips: 'tip', raids: 'raid', redeems: 'redeem' }[src];
       return [L('Valeur'), h('div.stepper', {}, h('button', { onclick: () => control({ kind: 'goal', widget: w.id, delta: -1 }) }, '−'), val, h('button', { onclick: () => control({ kind: 'goal', widget: w.id, delta: 1 }) }, '+')),
         btn('Appliquer', () => control({ kind: 'goal', widget: w.id, value: Number(val.value) || 0 }), 'check'),
         btn('Remettre à 0', () => { val.value = 0; control({ kind: 'goal', widget: w.id, value: 0 }); }, 'reset'),
@@ -1816,6 +1827,7 @@ function describe(ev) {
 
 async function renderActivity(full) {
   const st = await api('/api/state');
+  if (location.hash !== '#/activity') return;
   const s = st.session || {};
   const stats = h('div.stats', {},
     [['Follows', s.follows], ['Subs', s.subs], ['Subs offerts', s.gifts], ['Bits', s.bits], ['Raids', s.raids], ['Points utilisés', s.redeems]]
@@ -1851,7 +1863,7 @@ async function renderActivity(full) {
 // ----- Médiathèque
 async function renderMedia() {
   const grid = h('div.media-grid');
-  const fileInput = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: async e => { await uploadFiles(e.target.files); refresh(); } });
+  const fileInput = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: async e => { const inp = e.target; await uploadFiles(inp.files); inp.value = ''; refresh(); } });
   const drop = h('div.dropzone', {}, 'Glisse tes fichiers ici ou ', h('a', { href: '#', onclick: e => { e.preventDefault(); fileInput.click(); } }, 'choisis-les'), ' : images, GIF, vidéos WebM, sons, polices (TTF, OTF, WOFF).');
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
@@ -1888,6 +1900,7 @@ function refreshConnStatus() {
 
 async function renderConnection() {
   const sb = await api('/api/sb');
+  if (location.hash !== '#/connection') return;
   const snippet = (title, code) => h('div.cell.stack', {}, h('div.lbl', {}, title),
     h('div.ctl', { style: 'display:flex;gap:8px;align-items:flex-start' }, h('div.code', { style: 'flex:1' }, code),
       h('button.btn.icon.sm', { title: 'Copier', onclick: () => { navigator.clipboard.writeText(code); hud('Code copié'); } }, icon('copy'))));
@@ -1928,6 +1941,7 @@ async function renderConnection() {
 async function renderSettings() {
   const auto = await api('/api/autostart').catch(() => ({ enabled: false }));
   const status = await api('/api/status');
+  if (location.hash !== '#/settings') return;
   const portWarn = status.port !== status.configuredPort;
   setMain(pageShell(PAGES.settings, 'Réglages', 'Préférences de l\'application.',
     ...group('Démarrage', [

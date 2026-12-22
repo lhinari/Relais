@@ -136,6 +136,7 @@ export const DEFAULTS = {
     perBits: 30,
     perFollow: 0,
     perRaid: 0,
+    perTip: 0,
     style: textStyle({ size: 72, weight: 900 }),
     css: '',
   },

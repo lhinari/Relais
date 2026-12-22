@@ -18,6 +18,8 @@ const EN = {
   'Connexion…': 'Connecting…',
   'Streamer.bot hors ligne': 'Streamer.bot offline',
   'Mot de passe refusé': 'Password rejected',
+  'Mot de passe refusé ou manquant': 'Password rejected or missing',
+  'Streamer.bot ne répond pas': 'Streamer.bot is not responding',
   'Fermer': 'Close',
   'Annuler': 'Cancel',
   'Supprimer': 'Delete',
@@ -333,6 +335,7 @@ const EN = {
   'Par 100 bits (s)': 'Per 100 bits (s)',
   'Par follow (s)': 'Per follow (s)',
   'Par raid (s)': 'Per raid (s)',
+  'Par euro ou dollar donné (s)': 'Per euro or dollar tipped (s)',
   "Le temps n'est ajouté que lorsque le minuteur tourne.": 'Time is only added while the timer is running.',
   'Subathon': 'Subathon',
   'Remettre à 0': 'Reset to 0',
@@ -756,6 +759,7 @@ const EN = {
 
 // Textes qui contiennent une valeur. La fonction reçoit les morceaux capturés (déjà traduits si possible).
 const EN_PATTERNS = [
+  [/^abonnement refusé : (.+)$/, e => `subscription refused: ${e}`],
   [/^Relais (.+) disponible$/, v => `Relais ${v} available`],
   [/^Version (.+) disponible$/, v => `Version ${v} available`],
   [/^Installer Relais (.+) \?$/, v => `Install Relais ${v}?`],

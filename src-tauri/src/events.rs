@@ -81,18 +81,19 @@ fn alert(platform: &str, kind: &str, data: &Value) -> Value {
         "follow" | "raid" => None,
         _ => s(data, &["message.message", "text", "message", "userMessage"]),
     };
+    let nameless = user.is_none();
     json!({
         "id": new_id(),
         "platform": platform,
         "kind": kind,
-        "user": user.unwrap_or_else(|| "Quelqu'un".into()),
+        "user": user.unwrap_or_else(crate::config::someone),
         "amount": amount,
         "tier": tier(data),
         "months": months,
         "message": message,
         "recipient": s(data, &["recipientDisplayName", "recipient.name", "recipientUserName", "recipient_user_name", "recipient.display_name"]),
         "reward": s(data, &["reward.title", "rewardTitle", "title", "rewardName"]),
-        "anonymous": b(data, &["anonymous", "isAnonymous", "message.isAnonymous"]),
+        "anonymous": nameless || b(data, &["anonymous", "isAnonymous", "message.isAnonymous"]),
         // Sub offert faisant partie d'un « gift bomb » : compté via l'événement GiftBomb.
         "fromBomb": kind == "giftsub" && b(data, &["fromCommunitySubGift", "fromGiftBomb", "fromSubBomb", "isFromGiftBomb"]),
         "sbTest": b(data, &["isTest"]),
@@ -267,7 +268,7 @@ fn tip(platform: &str, data: &Value) -> Value {
             "username", "userName", "displayName", "name", "from", "fromName", "from_name", "user.name", "donation.name",
             "data.username", "data.displayName", "data.from_name", "data.supporter.username", "supporter.username",
         ])
-            .unwrap_or_else(|| "Quelqu'un".into()),
+            .unwrap_or_else(crate::config::someone),
         "amount": n(data, &[
             "amount", "amount.value", "donation.amount", "data.amount", "data.amount.value",
             "amounts.total.value", "data.amounts.total.value",

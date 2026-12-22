@@ -31,7 +31,7 @@ async function refresh() {
     el.dataset.rank = i + 1;
     el.querySelector('.rank').textContent = i + 1;
     el.querySelector('.who').innerHTML = esc(p.name);
-    el.querySelector('.val').textContent = Math.round(p[key]).toLocaleString();
+    el.querySelector('.val').textContent = p[key].toLocaleString(undefined, { maximumFractionDigits: 2 });
     el.querySelector('.meter').style.width = (p[key] / top[0][key]) * 100 + '%';
     if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
   });

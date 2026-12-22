@@ -55,9 +55,16 @@ const P = {
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
 };
 
+const made = new Set();
+
 export function icon(name, cls = 'i') {
-  return `<svg class="${cls}" viewBox="0 0 24 24">${P[name] || ''}</svg>`;
+  const s = `<svg class="${cls}" viewBox="0 0 24 24">${P[name] || ''}</svg>`;
+  made.add(s);
+  return s;
 }
+
+/** Vrai seulement pour une icône de Relais : un texte venu d'un widget importé n'est jamais traité comme du code. */
+export const isIcon = s => made.has(s);
 
 export function iconEl(name) {
   const t = document.createElement('template');

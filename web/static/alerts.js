@@ -105,11 +105,14 @@ function hide(state) {
   if (state.finished) return;
   state.finished = true;
   clearTimeout(state.timer);
+  let ended = false;
   const end = () => {
+    if (ended) return;
+    ended = true;
     state.el.remove();
     if (state.audio) state.audio.pause();
-    current = null;
-    setTimeout(next, (Number(cfg.style.gap) || 0) * 1000);
+    // L'alerte reste « en cours » pendant la pause : celle qui arrive à ce moment-là attend son tour.
+    setTimeout(() => { current = null; next(); }, (Number(cfg.style.gap) || 0) * 1000);
   };
   if (cfg.style.animOut === 'none') return end();
   state.el.style.animation = `out-${cfg.style.animOut} var(--speed) both`;

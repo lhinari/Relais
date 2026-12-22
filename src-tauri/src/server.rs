@@ -25,6 +25,19 @@ type St = State<Arc<AppState>>;
 #[folder = "../web/"]
 struct Assets;
 
+/// Pages de Relais (origine 127.0.0.1) : seuls les scripts fournis avec Relais s'exécutent, même si
+/// un widget importé glisse du code dans un texte.
+const PAGE_CSP: &str = "script-src 'self'; object-src 'none'; base-uri 'none'";
+/// L'éditeur ne peut pas être affiché à l'intérieur d'une autre page.
+const EDITOR_CSP: &str = "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+/// Un média ouvert comme une page (un SVG, par exemple) ne peut rien exécuter.
+const MEDIA_CSP: &str = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'self' data:; style-src 'unsafe-inline'";
+
+fn with_csp(mut r: Response, csp: &'static str) -> Response {
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, header::HeaderValue::from_static(csp));
+    r
+}
+
 fn asset(path: &str) -> Response {
     match Assets::get(path) {
         Some(f) => {
@@ -71,14 +84,15 @@ fn builtin_page(kind: &str) -> Response {
 <link rel=\"stylesheet\" href=\"/static/fonts.css?v={v}\">\n<link rel=\"stylesheet\" href=\"/static/widget.css?v={v}\">\n</head>\n\
 <body data-kind=\"{kind}\">\n<div id=\"root\"></div>\n<script type=\"module\" src=\"/static/{kind}.js?v={v}\"></script>\n</body>\n</html>"
     );
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], html).into_response()
+    let page = ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], html).into_response();
+    with_csp(page, PAGE_CSP)
 }
 
 pub async fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
     let media = ServeDir::new(&state.media_dir);
     let app = Router::new()
-        .route("/", get(|| async { asset("editor/index.html") }))
-        .route("/editor/{*path}", get(|Path(p): Path<String>| async move { asset(&format!("editor/{p}")) }))
+        .route("/", get(|| async { with_csp(asset("editor/index.html"), EDITOR_CSP) }))
+        .route("/editor/{*path}", get(|Path(p): Path<String>| async move { with_csp(asset(&format!("editor/{p}")), EDITOR_CSP) }))
         .route("/static/{*path}", get(|Path(p): Path<String>| async move { asset(&format!("static/{p}")) }))
         .route("/w/{id}", get(widget_page))
         // Démonstration animée d'un widget (bibliothèque, thèmes) : aucun réglage enregistré.
@@ -137,7 +151,10 @@ async fn guard(State(st): St, req: Request, next: Next) -> Response {
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    next.run(req).await
+    let media = path.starts_with("/media");
+    let mut res = next.run(req).await;
+    res.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    if media { with_csp(res, MEDIA_CSP) } else { res }
 }
 
 #[derive(Deserialize)]
@@ -226,7 +243,7 @@ async fn ws_incoming(st: &Arc<AppState>, text: &str) {
         return;
     }
     real.kv.insert(key.to_string(), value.clone());
-    real.save(&st.store_path);
+    real.changed = true;
     drop(real);
     st.broadcast(json!({ "type": "kv", "key": key, "value": value }));
 }
@@ -283,6 +300,7 @@ async fn lang_put(State(st): St, Json(b): Json<LangBody>) -> Json<Value> {
     st.save().await;
     // Le menu de la zone de notification suit la langue.
     let eff = crate::config::effective_lang(&lang);
+    crate::config::set_text_lang(eff);
     if let (Some(tray), Ok(menu)) = (st.app.tray_by_id("main"), crate::tray_menu(&st.app, eff)) {
         let _ = tray.set_menu(Some(menu));
     }
@@ -379,9 +397,9 @@ async fn widget_update(State(st): St, Path(id): Path<String>, Json(body): Json<V
             w.settings = settings.clone();
         }
     }
-    st.save().await;
+    let saved = st.save().await;
     st.broadcast(json!({ "type": "config", "id": id }));
-    StatusCode::NO_CONTENT
+    if saved { StatusCode::NO_CONTENT } else { StatusCode::INTERNAL_SERVER_ERROR }
 }
 
 async fn widget_delete(State(st): St, Path(id): Path<String>) -> StatusCode {
@@ -393,7 +411,8 @@ async fn widget_delete(State(st): St, Path(id): Path<String>) -> StatusCode {
     st.save().await;
     let mut real = st.store.write().await;
     real.prune(&widgets);
-    real.save(&st.store_path);
+    real.changed = true;
+    drop(real);
     st.preview.write().await.prune(&widgets);
     StatusCode::NO_CONTENT
 }
@@ -465,13 +484,23 @@ fn clean_name(name: &str) -> Option<String> {
     (!n.is_empty() && !n.starts_with('.') && n.len() <= 120).then_some(n)
 }
 
+/// Nom de fichier dans une adresse : un fichier déposé à la main dans le dossier peut contenir des espaces, des #…
+fn url_name(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_ascii() && !c.is_ascii_alphanumeric() && !matches!(c, '.' | '-' | '_') { format!("%{:02X}", c as u32) } else { c.to_string() })
+        .collect()
+}
+
 async fn media_list(State(st): St) -> Json<Vec<Value>> {
     let mut out = Vec::new();
     if let Ok(mut dir) = tokio::fs::read_dir(&st.media_dir).await {
         while let Ok(Some(e)) = dir.next_entry().await {
-            let size = e.metadata().await.map(|m| m.len()).unwrap_or(0);
+            let Ok(meta) = e.metadata().await else { continue };
+            if !meta.is_file() {
+                continue;
+            }
             let name = e.file_name().to_string_lossy().to_string();
-            out.push(json!({ "name": name, "url": format!("/media/{name}"), "size": size }));
+            out.push(json!({ "name": name, "url": format!("/media/{}", url_name(&name)), "size": meta.len() }));
         }
     }
     out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
@@ -501,7 +530,10 @@ async fn media_upload(State(st): St, Path(name): Path<String>, body: Bytes) -> R
 }
 
 async fn media_delete(State(st): St, Path(name): Path<String>) -> StatusCode {
-    let Some(name) = clean_name(&name) else { return StatusCode::BAD_REQUEST };
+    // Un nom simple, jamais un chemin.
+    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':']) {
+        return StatusCode::BAD_REQUEST;
+    }
     match tokio::fs::remove_file(st.media_dir.join(name)).await {
         Ok(()) => StatusCode::NO_CONTENT,
         Err(_) => StatusCode::NOT_FOUND,
@@ -530,7 +562,10 @@ fn unzip(bytes: &[u8], media_dir: &std::path::Path) -> Result<Value, String> {
     use std::io::Read;
     let mut ar = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| "Ce fichier n'est pas un .zip valide.".to_string())?;
     let (mut texts, mut media) = (Vec::new(), Vec::new());
-    let mut total: u64 = 0;
+    // On compte ce qui est vraiment décompressé : la taille annoncée par l'archive peut mentir.
+    const MAX: u64 = 400 * 1024 * 1024;
+    let mut left = MAX;
+    let too_big = || "Archive trop volumineuse (400 Mo maximum).".to_string();
     for i in 0..ar.len().min(3000) {
         let Ok(mut f) = ar.by_index(i) else { continue };
         if f.is_dir() {
@@ -542,19 +577,20 @@ fn unzip(bytes: &[u8], media_dir: &std::path::Path) -> Result<Value, String> {
         }
         let file = path.rsplit('/').next().unwrap_or(&path).to_string();
         let ext = ext_of(&file);
-        total += f.size();
-        if total > 400 * 1024 * 1024 {
-            return Err("Archive trop volumineuse (400 Mo maximum).".into());
+        if f.size() > left {
+            return Err(too_big());
         }
         if TEXT_EXT.contains(&ext.as_str()) && f.size() < 8 * 1024 * 1024 {
             let mut buf = Vec::new();
-            f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            f.by_ref().take(left + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            left = left.checked_sub(buf.len() as u64).ok_or_else(too_big)?;
             let text = String::from_utf8_lossy(&buf).trim_start_matches('\u{feff}').to_string();
             texts.push(json!({ "path": path, "text": text }));
         } else if MEDIA_EXT.contains(&ext.as_str()) {
             let Some(clean) = clean_name(&file) else { continue };
             let mut buf = Vec::new();
-            f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            f.by_ref().take(left + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            left = left.checked_sub(buf.len() as u64).ok_or_else(too_big)?;
             let name = unique_name(media_dir, &clean);
             std::fs::write(media_dir.join(&name), &buf).map_err(|e| e.to_string())?;
             media.push(json!({ "path": path, "url": format!("/media/{name}") }));

@@ -4,7 +4,7 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const fmtNum = v => (typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v)).toLocaleString() : v);
+const fmtNum = v => (typeof v === 'number' ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : v);
 
 /** Remplace {user}, {amount}… et met les valeurs en évidence. */
 export function fill(tpl, ev, highlight = true) {
@@ -103,9 +103,15 @@ export function boot({ onSettings, onEvent, onState }) {
       if (r.ok) onState(await r.json());
     } catch {}
   }
+  let first = true;
   function connect() {
     const ws = new WebSocket(`ws://${location.host}/ws`);
-    ws.onopen = loadState;
+    ws.onopen = async () => {
+      // Après une coupure, les réglages ont pu changer aussi.
+      if (!first) { loadFonts(); await load(); }
+      first = false;
+      loadState();
+    };
     ws.onmessage = e => {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }

@@ -47,6 +47,7 @@ pub fn run() {
             let cfg_path = data_dir.join("config.json");
             let cfg = config::Config::load(&cfg_path);
             let lang = config::effective_lang(&cfg.lang);
+            config::set_text_lang(lang);
             let store_path = data_dir.join("state.json");
             let store = stats::Store::load(&store_path);
 
@@ -74,8 +75,10 @@ pub fn run() {
                 preview: RwLock::new(store.clone()),
                 store: RwLock::new(store),
                 store_path,
+                flushing: Default::default(),
                 updates: Default::default(),
             });
+            app.manage(state.clone());
             tauri::async_runtime::spawn(server::serve(listener, state.clone()));
             // « localhost » peut se résoudre en IPv6 : on écoute aussi sur [::1] (sans échec bloquant).
             if let Ok(l6) = tauri::async_runtime::block_on(tokio::net::TcpListener::bind(("::1", port))) {
@@ -91,20 +94,20 @@ pub fn run() {
                     let _ = update::install(st2).await;
                 }
             });
-            // Le chat met à jour les participants sans enregistrer à chaque message.
+            // Enregistre au plus toutes les 2 s, et toutes les 20 s quand il n'y a que du chat.
             let st3 = state.clone();
             tauri::async_runtime::spawn(async move {
+                let mut tick = 0u64;
                 loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-                    let mut s = st3.store.write().await;
-                    if std::mem::take(&mut s.dirty) {
-                        s.save(&st3.store_path);
-                    }
+                    tick = tick.wrapping_add(1);
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    st3.flush(tick.is_multiple_of(10)).await;
                 }
             });
             tauri::async_runtime::spawn(sb::run(state));
 
-            let minimized = std::env::args().any(|a| a == "--minimized");
+            // Après une mise à jour, la fenêtre revient comme elle était.
+            let minimized = update::was_visible(&data_dir).map_or_else(|| std::env::args().any(|a| a == "--minimized"), |v| !v);
             let url: tauri::Url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("Relais")
@@ -141,6 +144,13 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("impossible de lancer Relais");
+        .build(tauri::generate_context!())
+        .expect("impossible de lancer Relais")
+        .run(|app, e| {
+            if let tauri::RunEvent::Exit = e {
+                if let Some(st) = app.try_state::<Arc<AppState>>() {
+                    tauri::async_runtime::block_on(st.flush(true));
+                }
+            }
+        });
 }
