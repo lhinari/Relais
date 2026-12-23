@@ -10,7 +10,12 @@ export const ALERT_KINDS = {
   raid: { kicker: 'Raid', label: 'Raid',                text: '{user} raid avec {amount} viewers !',      amount: 'viewers' },
   redeem: { kicker: 'Points de chaîne', label: 'Points de chaîne',    text: '{user} a utilisé « {reward} »',            amount: null },
   tip: { kicker: 'Don', label: 'Don',                 text: '{user} fait un don de {amount} {currency} !', amount: '€' },
+  hypestart: { kicker: 'Train de la hype', label: 'Train : départ', text: 'Un train de la hype démarre !', amount: null },
+  hypelevel: { kicker: 'Train de la hype', label: 'Train : niveau', text: 'Train de la hype niveau {level} !', amount: 'niveaux' },
+  hypeend: { kicker: 'Train de la hype', label: 'Train : arrivée', text: 'Le train s\'arrête au niveau {level} !', amount: 'niveaux' },
 };
+
+export const isHype = kind => kind.startsWith('hype');
 
 function alertKind(kind) {
   return {

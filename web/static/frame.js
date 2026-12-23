@@ -5,7 +5,7 @@ const root = document.getElementById('root');
 root.className = 'camframe';
 root.innerHTML = '<div class="edge"></div><div class="tw tag"></div>';
 const edge = root.firstChild, tag = root.lastChild;
-const LOUD = ['follow', 'sub', 'resub', 'giftsub', 'giftbomb', 'cheer', 'raid', 'tip'];
+const LOUD = ['follow', 'sub', 'resub', 'giftsub', 'giftbomb', 'cheer', 'raid', 'tip', 'hypestart', 'hypelevel'];
 let cfg = null;
 
 boot({

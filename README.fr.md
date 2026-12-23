@@ -91,7 +91,7 @@ dans **Réglages → Langue**.
 
 | Widget | Rôle |
 |---|---|
-| Alertes | Follow, sub, resub, sub offert, gift bomb, bits, raid, points de chaîne. File d'attente, image/GIF/WebM, son, variantes par palier, 9 animations. |
+| Alertes | Follow, sub, resub, sub offert, gift bomb, bits, raid, points de chaîne, train de la hype. File d'attente, image/GIF/WebM, son, variantes par palier, 9 animations. |
 | Chat | Badges, emotes, fonds, filtres (commandes, bots, chat partagé), suppression des messages modérés. |
 | Objectif | Barre de progression : follows, subs, bits, raids, points, ou valeur manuelle. |
 | Derniers événements | Liste verticale ou horizontale des derniers événements. |

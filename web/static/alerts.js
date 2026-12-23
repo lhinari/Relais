@@ -38,7 +38,7 @@ function resolve(ev) {
     variant = (base.variants || []).find(v => v.enabled !== false && v.reward && norm(v.reward) === key);
     if (!variant && base.onlyListed) return null;
   } else {
-    const amount = Number(ev.amount) || 0;
+    const amount = Number(ev.amount ?? ev.level) || 0;
     variant = [...(base.variants || [])]
       .filter(v => v.enabled !== false && amount >= (Number(v.min) || 0))
       .sort((a, b) => (Number(b.min) || 0) - (Number(a.min) || 0))[0];
@@ -56,7 +56,7 @@ function celebrate(ev) {
   const shapes = FX_SHAPES[cfg.style.fx];
   if (!shapes) return;
   fx ||= new Fx();
-  const big = ['giftbomb', 'raid'].includes(ev.kind) || (ev.kind === 'cheer' && ev.amount >= 1000);
+  const big = ['giftbomb', 'raid', 'hypestart', 'hypelevel'].includes(ev.kind) || (ev.kind === 'cheer' && ev.amount >= 1000);
   fx.burst({ shapes, count: big ? 170 : 80, power: big ? 1.2 : .85, colors: [cfg.style.accent, cfg.style.accent2, '#ffffff', cfg.style.color] });
 }
 

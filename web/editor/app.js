@@ -1,4 +1,4 @@
-import { ALERT_KINDS, LABEL_SOURCES, withDefaults } from '/static/defaults.js';
+import { ALERT_KINDS, isHype, LABEL_SOURCES, withDefaults } from '/static/defaults.js';
 import { icon, isIcon } from '/editor/icons.js';
 import { themesFor, applyTheme, STYLES, GOAL_BARS, CATEGORIES, LIBRARY, PACKS, packSettings, build } from '/editor/presets.js';
 import { BRANDS } from '/static/brands.js';
@@ -104,7 +104,7 @@ function closeMenu() {
 // =================================================================== état global
 
 const KINDS = {
-  alerts:    { label: 'Alertes', icon: 'bell', color: '#ff9f0a', desc: 'Follows, subs, bits, raids, points… avec file d\'attente, sons et variantes.', size: '1920 × 1080', preview: '1920x1080' },
+  alerts:    { label: 'Alertes', icon: 'bell', color: '#ff9f0a', desc: 'Follows, subs, bits, raids, train de la hype… avec file d\'attente, sons et variantes.', size: '1920 × 1080', preview: '1920x1080' },
   chat:      { label: 'Chat', icon: 'chat', color: '#30c759', desc: 'Ton chat avec badges, emotes, thèmes et filtres.', size: '450 × 800', preview: '450x800' },
   goal:      { label: 'Objectif', icon: 'target', color: '#ff375f', desc: 'Barre de progression : follows, subs, bits…', size: '800 × 120', preview: '800x120' },
   eventlist: { label: 'Derniers événements', icon: 'list', color: '#0a84ff', desc: 'La liste des derniers follows, subs, bits et raids.', size: '400 × 400', preview: '400x400' },
@@ -1086,6 +1086,8 @@ function textPosCells(kind) {
 }
 
 const ALERT_VARS = ['{user}', '{amount}', '{tier}', '{months}', '{recipient}', '{reward}', '{message}'];
+/** Valeurs utiles à un événement ; pour le train de la hype, {user} est la personne qui a le plus contribué. */
+const varsOf = kind => (isHype(kind) ? ['{level}', '{user}', '{total}', ...(kind === 'hypeend' ? [] : ['{percent}'])] : ALERT_VARS);
 
 /** Récompenses déjà vues par Relais (vraies ou de test), proposées dans la saisie. */
 app.rewards = [];
@@ -1189,7 +1191,7 @@ const FORMS = {
             h('div.stepper', {}, h('input', { type: 'number', min: 0, value: v.min, onchange: e => { remember('vmin'); v.min = Number(e.target.value); scheduleSave(); } })),
             info.amount),
           h('div.ctl', {}, h('button.btn.plain.sm.danger', { onclick: () => { remember('vdel'); k.variants.splice(i, 1); scheduleSave(); renderInspector(); } }, icon('trash'), 'Supprimer'))),
-          field(v, 'text', { label: 'Texte (vide = texte de base)', type: 'textarea', vars: ALERT_VARS }),
+          field(v, 'text', { label: 'Texte (vide = texte de base)', type: 'textarea', vars: varsOf(app.ui.alertKind) }),
           field(v, 'image', { label: 'Image', type: 'media', accept: 'image', placeholder: 'Celle de base' }),
           field(v, 'sound', { label: 'Son', type: 'media', accept: 'audio', placeholder: 'Celui de base' }),
           field(v, 'duration', { label: 'Durée (s)', sub: 'Vide = celle de base', type: 'number', min: 1, max: 120 }),
@@ -1199,7 +1201,7 @@ const FORMS = {
           style: 'width:100%', onclick: () => {
             remember('vadd');
             const last = k.variants.reduce((m, v) => Math.max(m, Number(v.min) || 0), 0);
-            k.variants.push({ min: last ? last * 2 : ({ bits: 1000, subs: 5, viewers: 50, mois: 12 }[info.amount] || 10), text: '', image: '', sound: '', duration: '', textDelay: '', textDuration: '' });
+            k.variants.push({ min: last ? (info.amount === 'niveaux' ? last + 1 : last * 2) : ({ bits: 1000, subs: 5, viewers: 50, mois: 12, niveaux: 3 }[info.amount] || 10), text: '', image: '', sound: '', duration: '', textDelay: '', textDuration: '' });
             scheduleSave(); renderInspector();
           },
         }, icon('plus'), `Ajouter une variante selon les ${info.amount}`),
@@ -1209,13 +1211,13 @@ const FORMS = {
         bar,
         ...group(null, [
           field(k, 'enabled', { label: `Alertes « ${info.label} »`, type: 'toggle', onChange: () => renderInspector() }),
-          field(k, 'text', { label: 'Texte', type: 'textarea', vars: ALERT_VARS }),
+          field(k, 'text', { label: 'Texte', type: 'textarea', vars: varsOf(app.ui.alertKind) }),
           s.style.kicker && field(k, 'kicker', { label: 'Petit titre' }),
-          !['follow', 'raid'].includes(app.ui.alertKind) && field(k, 'showMessage', { label: 'Afficher le message du viewer', type: 'toggle' }),
+          !['follow', 'raid'].includes(app.ui.alertKind) && !isHype(app.ui.alertKind) && field(k, 'showMessage', { label: 'Afficher le message du viewer', type: 'toggle' }),
           field(k, 'textDelay', { label: 'Apparition du texte', sub: 'Après le début de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
           field(k, 'textDuration', { label: 'Durée du texte', sub: '0 = jusqu\'à la fin de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
           app.ui.alertKind === 'redeem' && field(k, 'onlyListed', { label: 'Seulement les récompenses listées', sub: 'Les autres ne déclenchent pas d\'alerte', type: 'toggle' }),
-        ]),
+        ], isHype(app.ui.alertKind) ? '{user} est la personne qui a le plus contribué au train, {total} le nombre de points.' : null),
         ...group('Position du texte', [
           field(k, 'ownPos', { label: 'Position propre à cette alerte', sub: 'Si son image est différente des autres', type: 'toggle', onChange: v => {
             if (v && !k.textX && !k.textY && !k.textWidth) for (const p of ['textX', 'textY', 'textWidth']) k[p] = s.style[p];
@@ -1297,8 +1299,8 @@ const FORMS = {
 
   eventlist: s => ({
     'Contenu': () => [
-      ...group('Événements affichés', Object.entries(ALERT_KINDS).map(([k, inf]) => field(s.kinds, k, { label: inf.label, type: 'toggle' }))),
-      ...group('Textes', Object.entries(ALERT_KINDS).map(([k, inf]) => field(s.texts, k, { label: inf.label, stack: true }))),
+      ...group('Événements affichés', Object.entries(ALERT_KINDS).filter(([k]) => k in s.kinds).map(([k, inf]) => field(s.kinds, k, { label: inf.label, type: 'toggle' }))),
+      ...group('Textes', Object.entries(ALERT_KINDS).filter(([k]) => k in s.texts).map(([k, inf]) => field(s.texts, k, { label: inf.label, stack: true }))),
       ...group('Liste', [
         field(s, 'max', { label: 'Nombre d\'éléments', type: 'number', min: 1, max: 30 }),
         field(s, 'direction', { label: 'Sens', type: 'segment', options: { column: 'Vertical', row: 'Horizontal' } }),
@@ -1632,7 +1634,12 @@ function alertTest(kind, amount) {
     ev.message = tr('Avec plaisir !');
   }
   if (kind === 'tip') { ev.amount = amount || pick([2, 5, 10, 25]); ev.currency = 'EUR'; }
-  if (kind === 'follow' || kind === 'raid') delete ev.message;
+  if (isHype(kind)) {
+    ev.level = ev.amount = amount || (kind === 'hypestart' ? 1 : pick([2, 3, 4, 5]));
+    ev.total = ev.level * 1600;
+    if (kind !== 'hypeend') ev.percent = pick([5, 20, 45]);
+  }
+  if (kind === 'follow' || kind === 'raid' || isHype(kind)) delete ev.message;
   return ev;
 }
 
@@ -1981,6 +1988,7 @@ async function renderConnection() {
       h('li', {}, 'Le voyant passe au vert. Follows, subs, bits, raids, points et chat arrivent tout seuls.'))]),
     ...group('Piloter Relais depuis une action', [
       snippet('Déclencher une alerte', cs({ kind: 'follow', user: 'Lina' })),
+      snippet('Train de la hype (hypestart, hypelevel ou hypeend)', cs({ kind: 'hypelevel', level: 3, user: 'Lina' })),
       snippet('Compteur +1 (par nom du widget)', cs({ kind: 'counter', name: tr('Compteur'), delta: 1 })),
       snippet('Minuteur : ajouter 60 secondes', cs({ kind: 'timer', name: tr('Minuteur'), action: 'add', seconds: 60 })),
       snippet('Objectif : fixer la valeur', cs({ kind: 'goal', name: tr('Objectif'), value: 42 })),

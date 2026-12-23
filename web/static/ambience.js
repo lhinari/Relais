@@ -5,7 +5,7 @@ import { Fx, MOODS } from './fx.js';
 const fx = new Fx();
 let cfg = null;
 const colors = () => (cfg.ownColors ? [cfg.color1, cfg.color2, cfg.color3] : MOODS[cfg.type]?.colors);
-const LOUD = ['follow', 'sub', 'resub', 'giftsub', 'giftbomb', 'cheer', 'raid', 'tip'];
+const LOUD = ['follow', 'sub', 'resub', 'giftsub', 'giftbomb', 'cheer', 'raid', 'tip', 'hypestart', 'hypelevel'];
 
 boot({
   onSettings(w) {

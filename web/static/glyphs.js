@@ -6,8 +6,9 @@ const G = {
   gem: 'M6.5 3h11L22 9 12 21.5 2 9zM8 9l4 8.5L16 9z',
   flag: 'M5 2.5a1.2 1.2 0 0 1 1.2 1.2v.4c4-1.8 7 1.9 12.3.1a.8.8 0 0 1 1.1.8v8.3a1 1 0 0 1-.7.9c-5.2 1.8-8.4-1.8-12.7-.2v6.8a1.2 1.2 0 0 1-2.4 0V3.7A1.2 1.2 0 0 1 5 2.5z',
   spark: 'M12 1.5l2.5 7.9 7.9 2.6-7.9 2.5L12 22.5l-2.5-8L1.6 12l7.9-2.6z',
+  flame: 'M12.5 1.5c.8 4.2-6 7-6 13a5.8 5.8 0 0 0 11.5.5c.2-2.7-1.2-4.6-2.2-5.9-.4 1.7-1.2 2.6-2.3 3 .9-3.8.7-7.8-1-10.6z',
   coin: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4.5 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8L8.6 17l.7-3.8L6.5 10.5l3.8-.5z',
 };
-const OF = { follow: 'heart', sub: 'star', resub: 'star', giftsub: 'gift', giftbomb: 'gift', cheer: 'gem', raid: 'flag', redeem: 'spark', tip: 'coin' };
+const OF = { follow: 'heart', sub: 'star', resub: 'star', giftsub: 'gift', giftbomb: 'gift', cheer: 'gem', raid: 'flag', redeem: 'spark', tip: 'coin', hypestart: 'flame', hypelevel: 'flame', hypeend: 'flame' };
 
 export const glyph = kind => `<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${G[OF[kind] || kind] || G.spark}"/></svg>`;

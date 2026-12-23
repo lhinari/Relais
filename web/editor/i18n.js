@@ -71,7 +71,16 @@ const EN = {
   'Minuteur': 'Timer',
   'Personnalisé': 'Custom',
   'au choix': 'any',
-  "Follows, subs, bits, raids, points… avec file d'attente, sons et variantes.": 'Follows, subs, bits, raids, points… with a queue, sounds and variants.',
+  "Follows, subs, bits, raids, train de la hype… avec file d'attente, sons et variantes.": 'Follows, subs, bits, raids, Hype Train… with a queue, sounds and variants.',
+  'Train de la hype': 'Hype Train',
+  'Train : départ': 'Hype Train: start',
+  'Train : niveau': 'Hype Train: level up',
+  'Train : arrivée': 'Hype Train: end',
+  'Un train de la hype démarre !': 'A Hype Train is starting!',
+  'Train de la hype niveau {level} !': 'Hype Train level {level}!',
+  "Le train s'arrête au niveau {level} !": 'The Hype Train ended at level {level}!',
+  '{user} est la personne qui a le plus contribué au train, {total} le nombre de points.': '{user} is the top contributor of the train, {total} is the number of points.',
+  'Train de la hype (hypestart, hypelevel ou hypeend)': 'Hype Train (hypestart, hypelevel or hypeend)',
   'Ton chat avec badges, emotes, thèmes et filtres.': 'Your chat with badges, emotes, themes and filters.',
   'Barre de progression : follows, subs, bits…': 'Progress bar: follows, subs, bits…',
   'La liste des derniers follows, subs, bits et raids.': 'A list of the latest follows, subs, bits and raids.',
@@ -795,7 +804,7 @@ const EN_PATTERNS = [
   [/^(.+) (\d+)$/, (n, i) => (EN[n] ? `${EN[n]} ${i}` : null)],
 ];
 // Unités utilisées dans les textes ci-dessus.
-Object.assign(EN, { mois: 'months', subs: 'subs', bits: 'bits', viewers: 'viewers' });
+Object.assign(EN, { mois: 'months', subs: 'subs', bits: 'bits', viewers: 'viewers', niveaux: 'levels' });
 
 const DICTS = { en: [EN, EN_PATTERNS] };
 

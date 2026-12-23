@@ -135,6 +135,24 @@ impl Config {
         read_json(path).unwrap_or_default()
     }
 
+    /// Les alertes ajoutées depuis (train de la hype) sont en français dans les réglages par défaut :
+    /// un widget déjà créé reçoit leurs textes en anglais si c'est la langue de l'interface.
+    pub fn translate_new_alerts(&mut self, lang: &str) {
+        if lang == "fr" {
+            return;
+        }
+        for w in self.widgets.iter_mut().filter(|w| w.kind == "alerts") {
+            let Some(kinds) = w.settings.get_mut("kinds").and_then(Value::as_object_mut) else { continue };
+            for (kind, kicker, text) in [
+                ("hypestart", "Hype Train", "A Hype Train is starting!"),
+                ("hypelevel", "Hype Train", "Hype Train level {level}!"),
+                ("hypeend", "Hype Train", "The Hype Train ended at level {level}!"),
+            ] {
+                kinds.entry(kind).or_insert_with(|| serde_json::json!({ "kicker": kicker, "text": text }));
+            }
+        }
+    }
+
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         write_safe(path, &serde_json::to_vec_pretty(self)?)
     }
@@ -143,6 +161,17 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_alerts_in_english() {
+        let w = Widget { settings: serde_json::json!({"kinds":{"hypeend":{"text":"mine"}}}), ..Default::default() };
+        let mut c = Config { widgets: vec![w], ..Default::default() };
+        c.translate_new_alerts("fr");
+        assert!(c.widgets[0].settings["kinds"].get("hypestart").is_none());
+        c.translate_new_alerts("en");
+        assert_eq!(c.widgets[0].settings["kinds"]["hypestart"]["text"], "A Hype Train is starting!");
+        assert_eq!(c.widgets[0].settings["kinds"]["hypeend"]["text"], "mine");
+    }
 
     #[test]
     fn damaged_config_comes_back() {

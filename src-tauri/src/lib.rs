@@ -45,9 +45,10 @@ pub fn run() {
             let media_dir = data_dir.join("media");
             std::fs::create_dir_all(&media_dir)?;
             let cfg_path = data_dir.join("config.json");
-            let cfg = config::Config::load(&cfg_path);
+            let mut cfg = config::Config::load(&cfg_path);
             let lang = config::effective_lang(&cfg.lang);
             config::set_text_lang(lang);
+            cfg.translate_new_alerts(lang);
             let store_path = data_dir.join("state.json");
             let store = stats::Store::load(&store_path);
 

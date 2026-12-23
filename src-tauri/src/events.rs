@@ -182,6 +182,29 @@ fn chat(platform: &str, data: &Value) -> Value {
 
 /// Événements "custom" envoyés depuis Streamer.bot (CPH.WebsocketBroadcastJson).
 /// Ex. : {"kind":"follow","user":"Bob"} déclenche une alerte follow.
+/// Train de la hype. `amount` = niveau : il sert aux variantes, comme les bits ou les viewers.
+fn hype(platform: &str, kind: &str, data: &Value) -> Value {
+    let level = n(data, &["level", "currentLevel", "current_level"]);
+    // La meilleure contribution du train, sinon la dernière.
+    let top = ["top_contributions", "topContributions", "topContributors", "contributors"]
+        .iter()
+        .find_map(|k| get(data, k).and_then(Value::as_array))
+        .and_then(|a| a.iter().max_by(|x, y| n(x, &["total"]).unwrap_or(0.0).total_cmp(&n(y, &["total"]).unwrap_or(0.0))));
+    let user = top.and_then(|t| s(t, &["user_name", "userName", "displayName", "name", "user_login"])).or_else(|| {
+        s(data, &["last_contribution.user_name", "lastContribution.userName", "last_contribution.user_login"])
+    });
+    let percent = match (n(data, &["progress"]), n(data, &["goal"])) {
+        (Some(p), Some(g)) if g > 0.0 => Some((p / g * 100.0).round().clamp(0.0, 100.0)),
+        _ => None,
+    };
+    json!({
+        "id": new_id(), "platform": platform, "kind": kind,
+        "user": user, "level": level, "amount": level, "percent": percent,
+        "total": n(data, &["total"]),
+        "sbTest": b(data, &["isTest"]),
+    })
+}
+
 fn custom(data: &Value) -> Value {
     let mut obj: Map<String, Value> = match data {
         Value::Object(o) => o.clone(),
@@ -240,6 +263,9 @@ pub fn normalize(source: &str, kind: &str, data: &Value) -> Option<Value> {
         "Cheer" => alert(p, "cheer", data),
         "Raid" => alert(p, "raid", data),
         "RewardRedemption" => alert(p, "redeem", data),
+        "HypeTrainStart" => hype(p, "hypestart", data),
+        "HypeTrainLevelUp" => hype(p, "hypelevel", data),
+        "HypeTrainEnd" => hype(p, "hypeend", data),
         "ChatMessage" | "Message" => chat(p, data),
         "ChatMessageDeleted" => json!({
             "id": new_id(), "platform": p, "kind": "chat_delete",
@@ -288,7 +314,7 @@ pub fn wanted() -> Value {
         "Twitch": [
             "Follow", "Sub", "ReSub", "GiftSub", "GiftBomb", "Cheer", "Raid", "RewardRedemption",
             "ChatMessage", "ChatMessageDeleted", "UserTimedOut", "UserBanned", "ChatCleared",
-            "StreamOnline", "StreamOffline"
+            "StreamOnline", "StreamOffline", "HypeTrainStart", "HypeTrainLevelUp", "HypeTrainEnd"
         ],
         "General": ["Custom"],
         "StreamElements": ["Tip"],
@@ -322,6 +348,20 @@ mod tests {
         assert_eq!(f["user"], "Bo");
         assert_eq!(f["amount"], 10.0);
         assert_eq!(f["currency"], "EUR");
+    }
+
+    #[test]
+    fn hype_train() {
+        let d = json!({"level":2,"progress":450,"goal":1800,"total":2050,"isTest":false,
+            "top_contributions":[{"user_name":"Ana","type":"bits","total":300},{"user_name":"Bo","type":"subscription","total":1000}],
+            "last_contribution":{"user_name":"Ana","total":300}});
+        let e = normalize("Twitch", "HypeTrainLevelUp", &d).unwrap();
+        assert_eq!((e["kind"].as_str(), e["user"].as_str()), (Some("hypelevel"), Some("Bo")));
+        assert_eq!((e["level"].as_f64(), e["amount"].as_f64(), e["percent"].as_f64()), (Some(2.0), Some(2.0), Some(25.0)));
+        // Fin : pas de progression, parfois personne.
+        let f = normalize("Twitch", "HypeTrainEnd", &json!({"level":3,"total":9000,"top_contributions":[]})).unwrap();
+        assert_eq!(f["level"], 3.0);
+        assert!(f["user"].is_null() && f["percent"].is_null());
     }
 
     #[test]

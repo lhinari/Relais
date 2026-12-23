@@ -91,7 +91,7 @@ in **Settings → Language**.
 
 | Widget | What it does |
 |---|---|
-| Alerts | Follow, sub, resub, gift sub, gift bomb, bits, raid, channel points. Queue, image/GIF/WebM, sound, tiered variants, 9 animations. |
+| Alerts | Follow, sub, resub, gift sub, gift bomb, bits, raid, channel points, Hype Train. Queue, image/GIF/WebM, sound, tiered variants, 9 animations. |
 | Chat | Badges, emotes, backgrounds, filters (commands, bots, shared chat), removal of moderated messages. |
 | Goal | Progress bar: follows, subs, bits, raids, points, or a manual value. |
 | Recent events | Vertical or horizontal list of the latest events. |
