@@ -1041,6 +1041,50 @@ const textStyleGroups = st => [
 
 const cssGroup = (s, hint) => group('CSS personnalisé', [field(s, 'css', { label: 'Règles CSS', type: 'textarea', code: true, placeholder: '.title { letter-spacing: 2px; }' })], hint);
 
+// ----- placement du texte d'une alerte dans l'aperçu (voir alerts.js)
+
+/** Réglages déplacés : ceux d'un événement (kind), sinon ceux de tout le widget. */
+const posOf = kind => (kind ? app.current.settings.kinds[kind] : app.current.settings.style);
+
+function sendPlace() {
+  const f = $('.frame iframe');
+  if (!f || app.current?.kind !== 'alerts') return;
+  const p = app.placing;
+  if (p) p.ev ||= alertTest(p.kind || app.ui.alertKind || 'follow');
+  f.contentWindow.postMessage({ relais: 'place', ev: p ? p.ev : null }, location.origin);
+}
+
+function setPlacing(p) {
+  app.placing = p;
+  sendPlace();
+  const b = $('#pos-btn');
+  if (b) { b.textContent = tr(p ? 'Terminé' : 'Placer'); b.classList.toggle('primary', !!p); }
+  if (p) $('.frame iframe')?.focus();
+}
+
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || e.data?.relais !== 'moved' || !app.placing || e.source !== $('.frame iframe')?.contentWindow) return;
+  const o = posOf(app.placing.kind);
+  remember('textpos');
+  o.textX = Number(e.data.x) || 0;
+  o.textY = Number(e.data.y) || 0;
+  for (const k of ['textX', 'textY']) { const i = $(`#pos-${k} input`); if (i) i.value = o[k]; }
+  scheduleSave();
+});
+
+function textPosCells(kind) {
+  const o = posOf(kind);
+  const num = (key, def) => { const c = field(o, key, { type: 'number', step: 1, ...def }); c.id = `pos-${key}`; return c; };
+  return [
+    h('div.cell', {}, h('div.lbl', {}, 'Placer dans l\'aperçu', h('small', {}, 'Glisse le texte à la souris, ou flèches du clavier (Maj = 10 px)')),
+      h('div.ctl', {}, h(`button.btn.sm${app.placing ? '.primary' : ''}`, { id: 'pos-btn', onclick: () => setPlacing(app.placing ? null : { kind }) }, app.placing ? 'Terminé' : 'Placer'))),
+    num('textX', { label: 'Gauche / droite (px)', sub: 'Négatif = vers la gauche', min: -4000, max: 4000 }),
+    num('textY', { label: 'Haut / bas (px)', sub: 'Négatif = vers le haut', min: -4000, max: 4000 }),
+    num('textWidth', { label: 'Largeur maximale (px)', sub: '0 = automatique. Un texte plus long passe à la ligne', min: 0, max: 4000, step: 10 }),
+    h('div.cell', {}, h('span.grow'), h('button.btn.sm', { onclick: () => { remember('posreset'); Object.assign(o, { textX: 0, textY: 0, textWidth: 0 }); scheduleSave(); renderInspector(); } }, icon('reset'), 'Remettre à 0')),
+  ];
+}
+
 const ALERT_VARS = ['{user}', '{amount}', '{tier}', '{months}', '{recipient}', '{reward}', '{message}'];
 
 /** Récompenses déjà vues par Relais (vraies ou de test), proposées dans la saisie. */
@@ -1105,6 +1149,7 @@ const FORMS = {
         field(s.style, 'icon', { label: 'Icône sans image', sub: 'Un cœur, une étoile… selon l\'événement', type: 'toggle' }),
         field(s.style, 'kicker', { label: 'Petit titre', sub: '« Nouveau follow », « Raid »…', type: 'toggle' }),
       ]),
+      ...group('Position du texte', textPosCells(null), 'Pour toutes les alertes. Une alerte peut avoir sa propre position dans l\'onglet Événements.'),
       ...group('Fond', [
         field(s.style, 'card', { label: 'Afficher un fond', type: 'toggle' }),
         field(s.style, 'cardColor', { label: 'Couleur', type: 'color' }),
@@ -1170,6 +1215,13 @@ const FORMS = {
           field(k, 'textDelay', { label: 'Apparition du texte', sub: 'Après le début de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
           field(k, 'textDuration', { label: 'Durée du texte', sub: '0 = jusqu\'à la fin de l\'alerte', type: 'range', min: 0, max: 30, step: 0.5, unit: ' s' }),
           app.ui.alertKind === 'redeem' && field(k, 'onlyListed', { label: 'Seulement les récompenses listées', sub: 'Les autres ne déclenchent pas d\'alerte', type: 'toggle' }),
+        ]),
+        ...group('Position du texte', [
+          field(k, 'ownPos', { label: 'Position propre à cette alerte', sub: 'Si son image est différente des autres', type: 'toggle', onChange: v => {
+            if (v && !k.textX && !k.textY && !k.textWidth) for (const p of ['textX', 'textY', 'textWidth']) k[p] = s.style[p];
+            renderInspector();
+          } }),
+          ...(k.ownPos ? textPosCells(app.ui.alertKind) : []),
         ]),
         ...group('Médias', [
           field(k, 'image', { label: 'Image', sub: 'PNG, GIF, WebM…', type: 'media', accept: 'image' }),
@@ -1701,6 +1753,8 @@ function renderInspector() {
     h('div.segmented.full', {}, Object.keys(tabs).map(t => h(`button${t === app.ui.tab ? '.on' : ''}`, { onclick: () => { app.ui.tab = t; renderInspector(); insp.scrollTop = 0; } }, t))),
     ...tabs[app.ui.tab]().filter(Boolean));
   insp.scrollTop = scroll;
+  // Changer d'onglet ou d'événement termine le placement en cours.
+  if (app.placing && (!$('#pos-btn') || app.placing.kind !== (app.ui.tab === 'Événements' ? app.ui.alertKind : null))) setPlacing(null);
   updateUndoButtons();
 }
 
@@ -1720,6 +1774,7 @@ function themesSheet(w) {
 
 function showEditor(w) {
   if (app.current?.id !== w.id) app.ui.tab = null;
+  app.placing = null;
   app.current = w;
   w.settings = withDefaults(w.kind, w.settings);
   const info = KINDS[w.kind];
@@ -1730,6 +1785,8 @@ function showEditor(w) {
   let size = app.sizeFor[w.id] || info.preview;
 
   const iframe = h('iframe', { src: custom ? `${url}?preview=1` : `/w/${w.id}?preview=1`, title: 'Aperçu' });
+  // Aperçu rechargé pendant le placement : le widget doit être prêt à l'écouter.
+  iframe.addEventListener('load', () => { if (app.placing) sendPlace(); });
   const frame = h('div.frame', {}, iframe);
   const sizeInfo = h('div.stage-info');
   const stage = h(`div.stage.${app.bg}`, {}, frame, sizeInfo);

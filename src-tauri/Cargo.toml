@@ -3,7 +3,7 @@ members = ["setup"]
 
 [package]
 name = "relais"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 description = "Gestionnaire local d'alertes et de widgets pour Streamer.bot"
 edition = "2021"
 

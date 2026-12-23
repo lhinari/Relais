@@ -1,4 +1,4 @@
-import { boot, fill, esc, setCss, hexA } from './runtime.js';
+import { boot, isPreview, fill, esc, setCss, hexA } from './runtime.js';
 import { withDefaults } from './defaults.js';
 import { glyph } from './glyphs.js';
 import { Fx } from './fx.js';
@@ -9,6 +9,7 @@ const queue = [];
 let cfg = null;
 let fx = null;
 let current = null; // { el, timer, audio, done }
+let placing = null; // { ev, drag } : placement du texte depuis l'éditeur
 
 function applyStyle() {
   const s = cfg.style;
@@ -18,7 +19,7 @@ function applyStyle() {
     '--msg-color': s.msgColor, '--img': s.imageSize + 'px', '--speed': s.speed + 's',
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-  document.body.className = `layout-${s.layout} pos-${s.overPos || 'center'}` + (s.shadow ? ' shadow' : '') + (s.card ? ' carded' : '');
+  document.body.className = `layout-${s.layout} pos-${s.overPos || 'center'}` + (s.shadow ? ' shadow' : '') + (s.card ? ' carded' : '') + (placing ? ' placing' : '');
   setCss('custom-css', cfg.css);
 }
 
@@ -59,16 +60,27 @@ function celebrate(ev) {
   fx.burst({ shapes, count: big ? 170 : 80, power: big ? 1.2 : .85, colors: [cfg.style.accent, cfg.style.accent2, '#ffffff', cfg.style.color] });
 }
 
+/** Décalage et largeur du texte : ceux de l'alerte si elle a sa propre position, sinon ceux du widget. */
+function placeText(textEl, a) {
+  const p = a.ownPos ? a : cfg.style;
+  textEl.style.setProperty('--tx', (Number(p.textX) || 0) + 'px');
+  textEl.style.setProperty('--ty', (Number(p.textY) || 0) + 'px');
+  const w = Number(p.textWidth) || 0;
+  textEl.classList.toggle('sized', w > 0);
+  textEl.style.setProperty('--tw', w + 'px');
+}
+
 const isVideo = url => /\.(webm|mp4|mov|m4v)(\?|$)/i.test(url);
 
-function show(ev, a) {
+/** `still` : alerte immobile et sans son, pour placer le texte depuis l'éditeur. */
+function show(ev, a, still = false) {
   const el = document.createElement('div');
   el.className = 'alert';
   el.dataset.event = ev.kind;
   let media = '';
   if (a.image) {
     media = isVideo(a.image)
-      ? `<video src="${esc(a.image)}" autoplay playsinline ${a.sound ? 'muted' : ''}></video>`
+      ? `<video src="${esc(a.image)}" autoplay playsinline ${a.sound || still ? 'muted' : ''} ${still ? 'loop' : ''}></video>`
       : `<img src="${esc(a.image)}" alt="">`;
   }
   else if (cfg.style.icon) media = `<div class="emblem">${glyph(ev.kind)}</div>`;
@@ -77,6 +89,11 @@ function show(ev, a) {
   el.innerHTML = `${media ? `<div class="media">${media}</div>` : ''}<div class="text">${kicker}<div class="title">${fill(a.text, ev)}</div>${msg}</div>`;
   // Le texte peut apparaître après l'image et disparaître avant la fin de l'alerte.
   const textEl = el.querySelector('.text');
+  placeText(textEl, a);
+  if (still) {
+    stage.replaceChildren(el);
+    return { el, audio: null, finished: true };
+  }
   const textDelay = Math.max(0, Number(a.textDelay) || 0);
   const textDuration = Math.max(0, Number(a.textDuration) || 0);
   if (textDelay > 0) {
@@ -112,7 +129,7 @@ function hide(state) {
     state.el.remove();
     if (state.audio) state.audio.pause();
     // L'alerte reste « en cours » pendant la pause : celle qui arrive à ce moment-là attend son tour.
-    setTimeout(() => { current = null; next(); }, (Number(cfg.style.gap) || 0) * 1000);
+    setTimeout(() => { if (current === state) current = null; next(); }, (Number(cfg.style.gap) || 0) * 1000);
   };
   if (cfg.style.animOut === 'none') return end();
   state.el.style.animation = `out-${cfg.style.animOut} var(--speed) both`;
@@ -121,7 +138,7 @@ function hide(state) {
 }
 
 function next() {
-  if (current || !cfg) return;
+  if (current || !cfg || placing) return;
   while (queue.length) {
     const ev = queue.shift();
     const a = resolve(ev);
@@ -129,13 +146,72 @@ function next() {
   }
 }
 
+// ----- placement du texte depuis l'aperçu de l'éditeur : souris, ou flèches du clavier
+const lookOf = s => JSON.stringify(s, (k, v) => (['textX', 'textY', 'textWidth', 'ownPos'].includes(k) ? undefined : v));
+
+function drawPlacing() {
+  const look = lookOf(cfg), a = resolve(placing.ev) || cfg.kinds[placing.ev.kind];
+  // Seule la position a changé : l'image n'est pas rechargée.
+  if (current && placing.look === look) return placeText(current.el.querySelector('.text'), a);
+  placing.look = look;
+  current = show(placing.ev, a, true);
+}
+
+function setPlacing(ev) {
+  if (current) { clearTimeout(current.timer); current.audio?.pause(); current.finished = true; current.el.remove(); }
+  current = null;
+  queue.length = 0;
+  placing = ev ? { ev, drag: null } : null;
+  document.body.classList.toggle('placing', !!ev);
+  if (ev && cfg) drawPlacing();
+}
+
+function moveText(x, y) {
+  const s = current.el.querySelector('.text').style;
+  s.setProperty('--tx', x + 'px');
+  s.setProperty('--ty', y + 'px');
+  parent.postMessage({ relais: 'moved', x, y }, location.origin);
+}
+
+function textPos() {
+  const s = current.el.querySelector('.text').style;
+  return [parseFloat(s.getPropertyValue('--tx')) || 0, parseFloat(s.getPropertyValue('--ty')) || 0];
+}
+
+if (isPreview && parent !== window) {
+  addEventListener('message', e => {
+    if (e.source === parent && e.origin === location.origin && e.data?.relais === 'place') setPlacing(e.data.ev);
+  });
+  addEventListener('pointerdown', e => {
+    if (!placing || !current || !e.target.closest?.('.text')) return;
+    const [x, y] = textPos();
+    placing.drag = { x: x - e.clientX, y: y - e.clientY };
+    document.documentElement.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    window.focus();
+  });
+  addEventListener('pointermove', e => {
+    if (placing?.drag) moveText(Math.round(placing.drag.x + e.clientX), Math.round(placing.drag.y + e.clientY));
+  });
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (placing) placing.drag = null; });
+  addEventListener('keydown', e => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!placing || !current || !d) return;
+    e.preventDefault();
+    const [x, y] = textPos(), n = e.shiftKey ? 10 : 1;
+    moveText(x + d[0] * n, y + d[1] * n);
+  });
+}
+
 boot({
   onSettings(w) {
     cfg = withDefaults('alerts', w.settings);
     applyStyle();
+    if (placing) { if (!placing.drag) drawPlacing(); return; }
     next();
   },
   onEvent(ev) {
+    if (placing) return;
     if (ev.kind === 'alert_skip') { if (current) hide(current); return; }
     if (ev.kind === 'alert_clear') { queue.length = 0; if (current) hide(current); return; }
     if (!cfg || !(ev.kind in cfg.kinds)) return;

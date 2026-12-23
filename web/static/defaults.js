@@ -24,6 +24,10 @@ function alertKind(kind) {
     duration: 6,
     textDelay: 0,
     textDuration: 0,
+    ownPos: false,
+    textX: 0,
+    textY: 0,
+    textWidth: 0,
     variants: [],
     onlyListed: false,
   };
@@ -41,6 +45,9 @@ export const DEFAULTS = {
     style: {
       layout: 'stack',
       overPos: 'center',
+      textX: 0,
+      textY: 0,
+      textWidth: 0,
       font: 'Segoe UI',
       size: 44,
       weight: 800,
