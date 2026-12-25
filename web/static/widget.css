@@ -23,7 +23,8 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 /* Placement libre du texte (left/top : le navigateur d'OBS ne connaît pas toujours « translate ») */
 .alert .text { position: relative; left: var(--tx, 0px); top: var(--ty, 0px); }
 .alert .text.sized, .layout-over .alert .text.sized { max-width: min(var(--tw), 96vw); }
-.placing .alert .text { cursor: move; outline: 2px dashed #a970ff; outline-offset: 6px; user-select: none; touch-action: none; }
+.placing .alert .text { cursor: move; user-select: none; touch-action: none; }
+.placing .alert .text:active { outline: 2px dashed #a970ff; outline-offset: 6px; }
 .placing .alert .media { pointer-events: none; }
 .alert .title { font-size: calc(var(--size) * var(--fs, 1)); font-weight: var(--weight); line-height: 1.15; overflow-wrap: anywhere; }
 .alert .msg { font-size: calc(var(--msg-size) * var(--fs, 1)); color: var(--msg-color); font-weight: 500; overflow-wrap: anywhere; }

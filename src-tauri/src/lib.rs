@@ -16,8 +16,33 @@ use tauri::{
 };
 use tokio::sync::{broadcast, Notify, RwLock};
 
+/// Barre de titre Windows 11 à la couleur de l'interface (sans effet sur les versions plus anciennes).
+/// Les couleurs sont celles de `--window` et `--text` dans style.css.
+#[cfg(windows)]
+fn tint_title_bar<R: Runtime>(window: &tauri::Window<R>, theme: tauri::Theme) {
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut std::ffi::c_void, attribute: u32, value: *const u32, size: u32) -> i32;
+    }
+    const CAPTION_COLOR: u32 = 35;
+    const TEXT_COLOR: u32 = 36;
+    let Ok(hwnd) = window.hwnd() else { return };
+    // Couleurs au format 0x00BBGGRR.
+    let (caption, text) = if theme == tauri::Theme::Dark { (0x0014_0B0D_u32, 0x00FB_F2F5_u32) } else { (0x00F1_E6E9, 0x0026_171B) };
+    for (attribute, value) in [(CAPTION_COLOR, caption), (TEXT_COLOR, text)] {
+        // SAFETY : la fenêtre existe, et Windows ne lit que les 4 octets de `value`.
+        unsafe { DwmSetWindowAttribute(hwnd.0.cast(), attribute, &raw const value, 4) };
+    }
+}
+
+/// Met en pause ou relance les aperçus animés de l'interface (fenêtre cachée pendant un live).
+fn sleep_previews<R: Runtime>(window: &tauri::WebviewWindow<R>, on: bool) {
+    let _ = window.eval(format!("window.relaisSleep?.({on})"));
+}
+
 fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window("main") {
+        sleep_previews(&w, false);
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
@@ -110,12 +135,18 @@ pub fn run() {
             // Après une mise à jour, la fenêtre revient comme elle était.
             let minimized = update::was_visible(&data_dir).map_or_else(|| std::env::args().any(|a| a == "--minimized"), |v| !v);
             let url: tauri::Url = format!("http://127.0.0.1:{port}/").parse()?;
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            // Lancé réduit : les aperçus attendent la première ouverture de la fenêtre.
+            let boot = if minimized { "if (!sessionStorage.relaisWoke) window.relaisAsleep = true;" } else { "" };
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                .initialization_script(boot)
                 .title("Relais")
                 .inner_size(1320.0, 840.0)
                 .min_inner_size(1000.0, 640.0)
                 .visible(!minimized)
+                .background_color(tauri::window::Color(13, 11, 20, 255))
                 .build()?;
+            #[cfg(windows)]
+            tint_title_bar(&window.as_ref().window(), window.theme().unwrap_or(tauri::Theme::Dark));
 
             let menu = tray_menu(app.handle(), lang)?;
             let mut tray = TrayIconBuilder::with_id("main")
@@ -140,9 +171,17 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Fermer la fenêtre la cache : Relais continue de tourner pour les widgets.
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    if let Some(w) = window.get_webview_window("main") {
+                        sleep_previews(&w, true);
+                    }
+                }
+                #[cfg(windows)]
+                tauri::WindowEvent::ThemeChanged(theme) => tint_title_bar(window, *theme),
+                _ => {}
             }
         })
         .build(tauri::generate_context!())

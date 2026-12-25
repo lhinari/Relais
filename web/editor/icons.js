@@ -1,6 +1,8 @@
 // Jeu d'icônes au trait (24×24), dans l'esprit des SF Symbols.
 const P = {
   logo: '<rect x="3" y="4" width="18" height="13" rx="3"/><circle cx="12" cy="10.5" r="2.6"/><path d="M8 21h8M12 17v4"/>',
+  home: '<path d="M4 11.2 12 4.5l8 6.7V18a2 2 0 0 1-2 2h-3.5v-5.5h-5V20H6a2 2 0 0 1-2-2z"/>',
+  chev: '<path d="m9 5.5 6.5 6.5L9 18.5"/>',
   bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   chat: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/>',
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',

@@ -2,6 +2,7 @@ import { ALERT_KINDS, isHype, LABEL_SOURCES, withDefaults } from '/static/defaul
 import { icon, isIcon } from '/editor/icons.js';
 import { themesFor, applyTheme, STYLES, GOAL_BARS, CATEGORIES, LIBRARY, PACKS, packSettings, build } from '/editor/presets.js';
 import { BRANDS } from '/static/brands.js';
+import { glyph } from '/static/glyphs.js';
 import { tr, trDeep, trCode, setLang, lang, LANGS, chosenLang } from '/editor/i18n.js';
 
 // =================================================================== outils
@@ -128,6 +129,7 @@ const KINDS = {
   frame:     { label: 'Cadre de caméra', icon: 'frame', color: '#ff9f0a', desc: 'Un contour animé pour ta webcam ou ton avatar.', size: '800 × 600', preview: '800x600' },
 };
 const LIB_PAGE = { label: 'Bibliothèque', icon: 'library', color: '#7c5cff' };
+const HOME_PAGE = { label: 'Accueil', icon: 'home', color: '#7c5cff' };
 const PAGES = {
   activity: { label: 'Activité', icon: 'pulse', color: '#ff3b30' },
   media: { label: 'Médiathèque', icon: 'photo', color: '#ffb300' },
@@ -138,7 +140,8 @@ const PAGES = {
 const app = {
   widgets: [], status: {}, port: location.port, version: '',
   current: null, ui: { tab: null, alertKind: 'follow' },
-  feed: [], sizeFor: {}, bg: 'bg-check',
+  feed: [], sizeFor: {}, bg: 'bg-scene', state: {},
+  sections: {}, // sections de réglages ouvertes ou fermées à la main
   history: {}, // id -> { undo: [], redo: [], last: 0, key: '' }
 };
 
@@ -147,7 +150,32 @@ const app = {
 const SB_LABEL = { connected: 'Streamer.bot connecté', connecting: 'Connexion…', disconnected: 'Streamer.bot hors ligne', auth_failed: 'Mot de passe refusé' };
 
 function tile(kindInfo) {
-  return h('span.tile', { style: `background:${kindInfo.color}` }, icon(kindInfo.icon));
+  return h('span.tile', { style: `--c:${kindInfo.color}` }, icon(kindInfo.icon));
+}
+
+// ----- lumière et réactions en direct
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const isColor = c => /^#[0-9a-f]{6}$/i.test(c || '');
+/** Couleur d'un widget : celle de son style, sinon celle de son type. */
+const colorOf = w => (isColor(w.settings?.style?.accent) ? w.settings.style.accent : KINDS[w.kind]?.color || '#7c5cff');
+const setGlow = c => document.documentElement.style.setProperty('--glow', c);
+
+const EV_COLOR = { follow: '#ff5c8a', sub: '#8b6cff', resub: '#8b6cff', giftsub: '#c05cff', giftbomb: '#c05cff', cheer: '#1fb6d6', raid: '#ff9130', redeem: '#2f8bff', tip: '#2fb56a', hypestart: '#ff5a3c', hypelevel: '#ff5a3c', hypeend: '#ff5a3c' };
+const evIcon = kind => h('span.ev-ic', { style: `--c:${EV_COLOR[kind] || '#8a7fa6'}` }, ALERT_KINDS[kind] ? svg(glyph(kind)) : icon(KINDS[kind]?.icon || 'pulse'));
+
+/** Un événement arrive : la lumière bat, et la barre latérale dit qui c'est. */
+let nowTimer;
+function react(ev) {
+  if (!ALERT_KINDS[ev.kind]) return;
+  const main = $('#main');
+  main.classList.remove('beat');
+  void main.offsetWidth;
+  main.classList.add('beat');
+  app.now = [ev.user, tr(ALERT_KINDS[ev.kind].label)].filter(Boolean).join(' · ');
+  renderSidebar();
+  clearTimeout(nowTimer);
+  nowTimer = setTimeout(() => { app.now = null; renderSidebar(); }, 4000);
 }
 
 // ----- mises à jour
@@ -249,22 +277,23 @@ function refreshUpdateCell() {
 function renderSidebar() {
   const sb = app.status.sb || {};
   const route = location.hash;
-  const item = (href, info, name, meta) => h(`a.item${route === href ? '.active' : ''}`, { href }, tile(info), h('span.name', {}, name), meta && h('span.meta', {}, meta));
+  const item = (href, info, name, meta) => h(`a.item${route === href ? '.active' : ''}`, { href, title: name, 'aria-current': route === href ? 'page' : null }, info.plain ? icon(info.icon) : tile(info), h('span.name', {}, name), meta && h('span.meta', {}, meta));
   $('#sidebar').replaceChildren(
     h('div.app-title', {}, h('div.app-icon', {}, icon('logo')), h('b', {}, 'Relais'), app.channel === 'beta' && h('span.beta-tag', {}, 'Bêta')),
-    item('#/library', LIB_PAGE, LIB_PAGE.label),
-    h('div.side-label', {}, 'Mes widgets',
+    item('#/home', { ...HOME_PAGE, plain: true }, HOME_PAGE.label),
+    item('#/library', { ...LIB_PAGE, plain: true }, LIB_PAGE.label),
+    h('div.side-label', {}, h('span', {}, 'Mes widgets'),
       h('button.btn.plain.icon.sm', { title: 'Ajouter un widget', onclick: () => { location.hash = '#/library'; } }, icon('plus'))),
     h('div.side-list', {},
       app.widgets.length
         ? app.widgets.map(w => item(`#/w/${w.id}`, KINDS[w.kind] || KINDS.label, w.name || 'Sans nom'))
         : h('div', { style: 'padding:6px 10px;color:var(--text3);font-size:12px' }, 'Aucun widget pour l\'instant')),
-    h('div.side-label', {}, 'Général'),
-    ...Object.entries(PAGES).map(([k, info]) => item(`#/${k}`, info, info.label)),
+    h('div.side-label', {}, h('span', {}, 'Relais')),
+    ...Object.entries(PAGES).map(([k, info]) => item(`#/${k}`, { ...info, plain: true }, info.label)),
     h('div.side-foot', {},
       updateBanner(),
       h('a.status', { href: '#/connection', title: sb.detail || '' },
-        h(`span.dot.${sb.state || 'connecting'}`), h('span', {}, SB_LABEL[sb.state] || 'Connexion…'))));
+        h(`span.dot.${sb.state || 'connecting'}`), app.now ? h('span', {}, h('span.now', { style: 'display:block' }, app.now)) : h('span', {}, SB_LABEL[sb.state] || 'Connexion…'))));
 }
 
 // =================================================================== connexion temps réel
@@ -275,21 +304,46 @@ function connectWs() {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'update') setUpdate(m.update, m.failed);
-    if (m.type === 'status') { app.status.sb = m.sb; renderSidebar(); if (location.hash === '#/connection') refreshConnStatus(); }
+    // Les nouvelles tentatives après un échec restent « hors ligne » : le voyant ne clignote pas.
+    const retry = m.type === 'status' && m.sb.state === 'connecting' && app.status.sb?.state === 'disconnected' && location.hash !== '#/connection';
+    if (m.type === 'status' && !retry) { app.status.sb = m.sb; renderSidebar(); if (location.hash === '#/home') refreshHome(); if (location.hash === '#/connection') refreshConnStatus(); }
     if (m.type === 'event' && m.event && !String(m.event.kind).startsWith('chat_')) {
       app.feed.unshift({ ev: m.event, test: m.test, at: new Date() });
       app.feed.length = Math.min(app.feed.length, 200);
+      react(m.event);
       if (location.hash === '#/activity') renderActivity(false);
     }
-    if (m.type === 'state' && !m.preview && location.hash === '#/activity') renderActivity(false);
+    if (m.type === 'state' && !m.preview) {
+      app.state = m.state || app.state;
+      if (location.hash === '#/activity') renderActivity(false);
+      if (location.hash === '#/home') refreshHome();
+    }
   };
   ws.onclose = () => setTimeout(connectWs, 1500);
 }
 
 // =================================================================== navigation
 
+/** Carte d'un widget sur l'accueil : elle se transforme en scène quand on l'ouvre, et inversement. */
+const cardOf = id => document.querySelector(`.wcard[data-id="${CSS.escape(id)}"] .demo`);
+
 function route() {
   closeMenu();
+  const id = location.hash.match(/^#\/w\/(.+)$/)?.[1];
+  const from = app.current && location.hash === '#/home' ? app.current.id : null;
+  const card = id && cardOf(id);
+  if (calm.matches || !document.startViewTransition || !(card || from)) return go();
+  if (card) card.style.viewTransitionName = 'stage';
+  app.morphing = true;
+  const t = document.startViewTransition(() => {
+    go();
+    const back = from && cardOf(from);
+    if (back) back.style.viewTransitionName = 'stage';
+  });
+  t.finished.finally(() => { app.morphing = false; const back = from && cardOf(from); if (back) back.style.viewTransitionName = ''; });
+}
+
+function go() {
   const hash = location.hash || '';
   renderSidebar();
   const m = hash.match(/^#\/w\/(.+)$/);
@@ -298,20 +352,23 @@ function route() {
     if (w) return showEditor(w);
   }
   app.current = null;
+  app.placing = null;
+  setGlow('#7c5cff');
   if (hash === '#/library') return renderLibrary();
   if (hash === '#/activity') return renderActivity(true);
   if (hash === '#/media') return renderMedia();
   if (hash === '#/connection') return renderConnection();
   if (hash === '#/settings') return renderSettings();
-  if (app.widgets.length) { location.hash = `#/w/${app.widgets[0].id}`; return; }
-  renderWelcome();
+  if (hash !== '#/home') { history.replaceState(null, '', '#/home'); renderSidebar(); }
+  renderHome();
 }
 window.addEventListener('hashchange', route);
 
 function setMain(...nodes) {
   const main = $('#main');
   main.replaceChildren(...nodes);
-  main.classList.remove('page-enter');
+  main.classList.remove('page-enter', 'beat');
+  if (app.morphing) return;
   void main.offsetWidth;
   main.classList.add('page-enter');
 }
@@ -337,13 +394,29 @@ const DEMO_SIZE = {
 /** Types dessinés plein cadre : l'aperçu remplit la carte. */
 const FULL = ['scene', 'ambience', 'emotes', 'credits'];
 
-const demoUrl = (kind, settings) => `/demo/${kind}#${encodeURIComponent(JSON.stringify({ lang, settings }))}`;
+/** Un aperçu reste muet, même quand l'image d'une alerte est une vidéo sonore. */
+const silent = s => JSON.stringify({ lang, settings: s }, (k, v) => (k === 'volume' ? 0 : v));
+const demoUrl = (kind, settings) => `/demo/${kind}#${encodeURIComponent(silent(settings))}`;
+let asleep = !!window.relaisAsleep;
 const seen = new IntersectionObserver(list => {
   for (const { target, isIntersecting } of list) {
+    target._seen = isIntersecting;
+    if (asleep) continue;
     if (isIntersecting && !target.firstChild) target.append(h('iframe', { src: target._url, tabIndex: -1, title: 'Aperçu' }));
     else if (!isIntersecting) target.replaceChildren();
   }
 }, { rootMargin: '120px' });
+
+/** Fenêtre cachée : les aperçus s'arrêtent, pour ne rien coûter pendant un live (appelé aussi par l'app). */
+window.relaisSleep = on => {
+  asleep = on;
+  if (!on) sessionStorage.relaisWoke = 1;
+  document.querySelectorAll('.demo-frame').forEach(b => {
+    if (on) b.replaceChildren();
+    else if (b._seen && !b.firstChild) b.append(h('iframe', { src: b._url, tabIndex: -1, title: 'Aperçu' }));
+  });
+};
+document.addEventListener('visibilitychange', () => window.relaisSleep(document.hidden));
 
 function demoStage(kind, settings) {
   let [w, hh] = DEMO_SIZE[kind] || [800, 500];
@@ -797,6 +870,7 @@ function pasteSESheet() {
 const saveTimers = {};
 function scheduleSave(w = app.current, delay = 200) {
   if (!w) return;
+  if (w === app.current) setGlow(colorOf(w));
   clearTimeout(saveTimers[w.id]);
   saveTimers[w.id] = setTimeout(() => api(`/api/widgets/${w.id}`, 'PUT', { name: w.name, settings: w.settings }).catch(() => hud('Échec de l\'enregistrement', false)), delay);
   updateUndoButtons();
@@ -917,6 +991,17 @@ function field(obj, key, def) {
       ctl = h('select', { onchange: e => set(typeof obj[key] === 'number' ? Number(e.target.value) : e.target.value) },
         Object.entries(options).map(([v, l]) => h('option', { value: v, selected: String(obj[key]) === String(v) }, l)));
       break;
+    case 'cards': {
+      stack = true;
+      const box = h('div.cards');
+      const draw = () => box.replaceChildren(...Object.entries(options).map(([v, l]) => {
+        const on = String(obj[key]) === String(v);
+        return h(`button.card${on ? '.on' : ''}`, { 'aria-pressed': String(on), onclick: () => { set(v); draw(); } }, def.art(v), h('span', {}, l));
+      }));
+      draw();
+      ctl = box;
+      break;
+    }
     case 'segment': {
       const seg = h('div.segmented');
       const draw = () => seg.replaceChildren(...Object.entries(options).map(([v, l]) =>
@@ -964,10 +1049,53 @@ function field(obj, key, def) {
   }
   return h(`div.cell${stack ? '.stack' : ''}`, {}, h('div.lbl', {}, label, sub && h('small', {}, sub)), h('div.ctl', {}, ctl));
 }
+
+// ----- petites images des choix
+const art = (body, cls = '') => h(`span.art${cls}`, {}, body);
+const pic = d => svg(`<svg viewBox="0 0 44 30" aria-hidden="true">${d}</svg>`);
+const LAYOUT_ART = {
+  stack: '<rect x="14" y="2" width="16" height="13" rx="3"/><rect class="l" x="8" y="19" width="28" height="3.5" rx="1.7"/><rect class="l" x="13" y="25" width="18" height="3" rx="1.5"/>',
+  side: '<rect x="3" y="7" width="16" height="16" rx="3"/><rect class="l" x="23" y="10" width="18" height="3.5" rx="1.7"/><rect class="l" x="23" y="17" width="12" height="3" rx="1.5"/>',
+  over: '<rect class="l" x="6" y="2" width="32" height="26" rx="4"/><rect x="11" y="11" width="22" height="3.5" rx="1.7"/><rect x="15" y="17" width="14" height="3" rx="1.5"/>',
+  text: '<rect x="7" y="10" width="30" height="4" rx="2"/><rect class="l" x="12" y="17" width="20" height="3" rx="1.5"/>',
+  bar: '<rect class="l" x="3" y="11" width="38" height="8" rx="4"/><rect x="3" y="11" width="24" height="8" rx="4"/>',
+  ring: '<path class="l" d="M22 3a12 12 0 1 0 0 24 12 12 0 0 0 0-24zm0 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z"/><path d="M22 3a12 12 0 1 1-11.4 15.7l3.8-1.2A8 8 0 1 0 22 7z"/>',
+  none: '<rect class="l" x="15" y="13.5" width="14" height="3" rx="1.5"/>',
+  confetti: '<rect x="7" y="6" width="6" height="4" rx="1" transform="rotate(20 10 8)"/><rect class="l" x="20" y="3" width="5" height="4" rx="1" transform="rotate(-25 22 5)"/><rect x="31" y="8" width="6" height="4" rx="1" transform="rotate(40 34 10)"/><circle class="l" cx="14" cy="18" r="2"/><rect x="22" y="15" width="6" height="4" rx="1" transform="rotate(-12 25 17)"/><circle cx="33" cy="23" r="2"/><rect class="l" x="8" y="23" width="6" height="4" rx="1" transform="rotate(30 11 25)"/>',
+  hearts: '<path d="M22 26s-10-6-10-13a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13z"/><path class="l" d="M36 11s-4-2.4-4-5.2a2.2 2.2 0 0 1 4-1.2 2.2 2.2 0 0 1 4 1.2c0 2.8-4 5.2-4 5.2z"/>',
+  stars: '<path d="m21 5 3 6.3 6.900.9-5 4.8 1.2 6.9L21 20.5l-6.1 3.4 1.2-6.9-5-4.8 6.9-.9z"/><path class="l" d="m37 3 1.3 2.7 3 .4-2.2 2.100.5 3-2.6-1.5-2.6 1.500.5-3-2.2-2.1 3-.4z"/>',
+};
+const layoutArt = v => art(pic(LAYOUT_ART[v] || LAYOUT_ART.none));
+const ANIM_NAMES = { pop: 'a-pop', fade: 'a-fade', zoom: 'a-zoom', bounce: 'a-bounce', 'slide-up': 'a-up', 'slide-down': 'a-down', 'slide-left': 'a-left', 'slide-right': 'a-right' };
+const animArt = out => v => art(v === 'none' ? pic(LAYOUT_ART.none) : h('b', { style: `--a:${ANIM_NAMES[v]}${out ? ';animation-direction:reverse' : ''}` }));
+const sceneArt = s => v => {
+  const [a, b, c] = [s.color1, s.color2, s.color3];
+  const el = art(null, '.bgart');
+  el.style.background = {
+    aurora: `radial-gradient(circle at 25% 20%, ${b}, transparent 60%), radial-gradient(circle at 85% 90%, ${c}, transparent 60%), ${a}`,
+    gradient: `linear-gradient(135deg, ${a}, ${b}, ${c})`,
+    dots: `radial-gradient(${b} 28%, transparent 32%) 0 0 / 11px 11px, ${a}`,
+    stripes: `repeating-linear-gradient(45deg, ${a} 0 7px, ${b} 7px 14px)`,
+    grid: `linear-gradient(${b} 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, ${b} 1px, transparent 1px) 0 0 / 9px 9px, ${a}`,
+    image: 'url(/editor/scene.svg) center / cover',
+    none: 'repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 12px 12px',
+  }[v];
+  return el;
+};
+const frameArt = s => v => {
+  const { accent: a, accent2: b } = s.style;
+  const css = {
+    gradient: `background:linear-gradient(var(--group),var(--group)) padding-box,linear-gradient(135deg,${a},${b}) border-box;border:3px solid transparent`,
+    runner: `background:linear-gradient(var(--group),var(--group)) padding-box,conic-gradient(transparent 55%,${a}) border-box;border:3px solid transparent`,
+    glow: `border:2px solid ${a};box-shadow:0 0 9px ${a}`, solid: `border:3px solid ${a}`, double: `border:4px double ${a}`,
+    corners: `background:conic-gradient(from 90deg at 2px 2px,transparent 90deg,${a} 0) 0 0/100% 100%;background:linear-gradient(${a},${a}) 0 0/10px 2px,linear-gradient(${a},${a}) 0 0/2px 10px,linear-gradient(${a},${a}) 100% 0/10px 2px,linear-gradient(${a},${a}) 100% 0/2px 10px,linear-gradient(${a},${a}) 0 100%/10px 2px,linear-gradient(${a},${a}) 0 100%/2px 10px,linear-gradient(${a},${a}) 100% 100%/10px 2px,linear-gradient(${a},${a}) 100% 100%/2px 10px;background-repeat:no-repeat;border-radius:0`,
+  }[v];
+  return art(h('i', { style: `width:42px;height:28px;border-radius:6px;${css}` }));
+};
 const fmt = v => (Number(v) % 1 ? Number(v).toFixed(1) : v);
 
 function group(title, cells, foot) {
-  return [title && h('div.group-title', {}, title), h('div.group', {}, cells), foot && h('div.group-foot', {}, foot)].filter(Boolean);
+  return [title && h('div.group-title', { 'data-k': title }, title), h('div.group', {}, cells), foot && h('div.group-foot', {}, foot)].filter(Boolean);
 }
 
 // =================================================================== médiathèque (sélecteur)
@@ -1046,20 +1174,39 @@ const cssGroup = (s, hint) => group('CSS personnalisé', [field(s, 'css', { labe
 /** Réglages déplacés : ceux d'un événement (kind), sinon ceux de tout le widget. */
 const posOf = kind => (kind ? app.current.settings.kinds[kind] : app.current.settings.style);
 
-function sendPlace() {
-  const f = $('.frame iframe');
-  if (!f || app.current?.kind !== 'alerts') return;
-  const p = app.placing;
-  if (p) p.ev ||= alertTest(p.kind || app.ui.alertKind || 'follow');
-  f.contentWindow.postMessage({ relais: 'place', ev: p ? p.ev : null }, location.origin);
+const postPlace = ev => $('.frame iframe')?.contentWindow.postMessage({ relais: 'place', ev }, location.origin);
+
+/** Pendant qu'on règle un widget d'alertes, l'alerte reste affichée sur la scène, immobile et déplaçable. */
+function holdAlert(force) {
+  const w = app.current;
+  if (w?.kind !== 'alerts' || app.playing) return;
+  const kinds = w.settings.kinds;
+  let k = app.ui.alertKind;
+  // Hors de l'onglet Événements, le texte déplacé est celui de toutes les alertes.
+  if (app.ui.tab !== 'Événements' && kinds[k].ownPos) k = Object.keys(kinds).find(x => !kinds[x].ownPos) || k;
+  const same = app.placing?.ev.kind === k;
+  const ev = same ? app.placing.ev : alertTest(k);
+  app.placing = { ev, kind: kinds[k].ownPos ? k : null };
+  if (!same || force) postPlace(ev);
 }
 
-function setPlacing(p) {
-  app.placing = p;
-  sendPlace();
-  const b = $('#pos-btn');
-  if (b) { b.textContent = tr(p ? 'Terminé' : 'Placer'); b.classList.toggle('primary', !!p); }
-  if (p) $('.frame iframe')?.focus();
+/** Un test : l'alerte se joue en entier, puis la scène reprend l'alerte immobile. */
+function playAlert() {
+  app.placing = null;
+  postPlace(null);
+  const stage = $('.stage'), w = app.current;
+  stage?.classList.add('playing');
+  clearInterval(app.playing);
+  let idle = 0;
+  app.playing = setInterval(() => {
+    const doc = $('.frame iframe')?.contentDocument;
+    idle = doc?.querySelector('.alert') ? 0 : idle + 300;
+    if (app.current === w && idle < 1500 + (Number(w.settings.style.gap) || 0) * 1000) return;
+    clearInterval(app.playing);
+    app.playing = null;
+    stage?.classList.remove('playing');
+    holdAlert();
+  }, 300);
 }
 
 window.addEventListener('message', e => {
@@ -1068,16 +1215,15 @@ window.addEventListener('message', e => {
   remember('textpos');
   o.textX = Number(e.data.x) || 0;
   o.textY = Number(e.data.y) || 0;
-  for (const k of ['textX', 'textY']) { const i = $(`#pos-${k} input`); if (i) i.value = o[k]; }
+  for (const k of ['textX', 'textY']) { const c = $(`#pos-${k}`); if (c && c._kind === app.placing.kind) $('input', c).value = o[k]; }
   scheduleSave();
 });
 
 function textPosCells(kind) {
   const o = posOf(kind);
-  const num = (key, def) => { const c = field(o, key, { type: 'number', step: 1, ...def }); c.id = `pos-${key}`; return c; };
+  const num = (key, def) => { const c = field(o, key, { type: 'number', step: 1, ...def }); c.id = `pos-${key}`; c._kind = kind; return c; };
   return [
-    h('div.cell', {}, h('div.lbl', {}, 'Placer dans l\'aperçu', h('small', {}, 'Glisse le texte à la souris, ou flèches du clavier (Maj = 10 px)')),
-      h('div.ctl', {}, h(`button.btn.sm${app.placing ? '.primary' : ''}`, { id: 'pos-btn', onclick: () => setPlacing(app.placing ? null : { kind }) }, app.placing ? 'Terminé' : 'Placer'))),
+    h('div.cell', {}, h('div.lbl', {}, h('small', {}, 'Glisse le texte directement sur l\'aperçu. Après un clic dessus, les flèches du clavier le déplacent aussi (Maj = 10 px).'))),
     num('textX', { label: 'Gauche / droite (px)', sub: 'Négatif = vers la gauche', min: -4000, max: 4000 }),
     num('textY', { label: 'Haut / bas (px)', sub: 'Négatif = vers le haut', min: -4000, max: 4000 }),
     num('textWidth', { label: 'Largeur maximale (px)', sub: '0 = automatique. Un texte plus long passe à la ligne', min: 0, max: 4000, step: 10 }),
@@ -1145,7 +1291,7 @@ const FORMS = {
   alerts: s => ({
     'Apparence': () => [
       ...group('Disposition', [
-        field(s.style, 'layout', { label: 'Image', type: 'segment', options: { stack: 'Au-dessus', side: 'À gauche', over: 'Derrière', text: 'Aucune' }, onChange: () => renderInspector() }),
+        field(s.style, 'layout', { label: 'Image', type: 'cards', art: layoutArt, options: { stack: 'Au-dessus', side: 'À gauche', over: 'Derrière', text: 'Aucune' }, onChange: () => renderInspector() }),
         s.style.layout === 'over' && field(s.style, 'overPos', { label: 'Position du texte', sub: 'Sur l\'image', type: 'segment', options: { top: 'En haut', center: 'Au centre', bottom: 'En bas' } }),
         field(s.style, 'imageSize', { label: 'Taille de l\'image', type: 'range', min: 40, max: 1000, step: 10, unit: ' px' }),
         field(s.style, 'icon', { label: 'Icône sans image', sub: 'Un cœur, une étoile… selon l\'événement', type: 'toggle' }),
@@ -1172,9 +1318,9 @@ const FORMS = {
         field(s.style, 'msgColor', { label: 'Couleur', type: 'color' }),
       ]),
       ...group('Animation', [
-        field(s.style, 'fx', { label: 'Particules', type: 'select', options: { none: 'Aucune', confetti: 'Confettis', hearts: 'Cœurs', stars: 'Étoiles' } }),
-        field(s.style, 'animIn', { label: 'Entrée', type: 'select', options: ANIMS }),
-        field(s.style, 'animOut', { label: 'Sortie', type: 'select', options: ANIMS }),
+        field(s.style, 'fx', { label: 'Particules', type: 'cards', art: layoutArt, options: { none: 'Aucune', confetti: 'Confettis', hearts: 'Cœurs', stars: 'Étoiles' } }),
+        field(s.style, 'animIn', { label: 'Entrée', type: 'cards', art: animArt(), options: ANIMS }),
+        field(s.style, 'animOut', { label: 'Sortie', type: 'cards', art: animArt(true), options: ANIMS }),
         field(s.style, 'speed', { label: 'Vitesse', type: 'range', min: 0.2, max: 2, step: 0.1, unit: ' s' }),
         field(s.style, 'gap', { label: 'Pause entre alertes', type: 'range', min: 0, max: 10, step: 0.5, unit: ' s' }),
       ]),
@@ -1183,7 +1329,7 @@ const FORMS = {
       const k = s.kinds[app.ui.alertKind];
       const info = ALERT_KINDS[app.ui.alertKind];
       const bar = h('div.kinds-bar', {}, Object.entries(ALERT_KINDS).map(([kind, inf]) =>
-        h(`button.kind-pill${kind === app.ui.alertKind ? '.on' : ''}${s.kinds[kind].enabled ? '.enabled' : ''}`, { onclick: () => { app.ui.alertKind = kind; renderInspector(); } }, h('i'), inf.label)));
+        h(`button.kind-pill${kind === app.ui.alertKind ? '.on' : ''}${s.kinds[kind].enabled ? '.enabled' : ''}`, { style: `--c:${EV_COLOR[kind]}`, 'aria-pressed': String(kind === app.ui.alertKind), title: s.kinds[kind].enabled ? null : 'Alerte désactivée', onclick: () => { app.ui.alertKind = kind; renderInspector(); } }, svg(glyph(kind)), inf.label)));
       const variants = app.ui.alertKind === 'redeem' ? rewardVariants(k) : info.amount ? [
         h('div.group-title', {}, 'Variantes'),
         ...k.variants.map((v, i) => h('div.group', { style: 'margin-bottom:10px' },
@@ -1282,7 +1428,7 @@ const FORMS = {
     ],
     'Style': () => [
       ...group('Barre', [
-        field(s, 'shape', { label: 'Forme', type: 'segment', options: { bar: 'Barre', ring: 'Anneau' } }),
+        field(s, 'shape', { label: 'Forme', type: 'cards', art: layoutArt, options: { bar: 'Barre', ring: 'Anneau' } }),
         h('div.cell', {}, h('div.lbl', {}, 'Dégradés'), h('div.ctl', {}, h('div.swatches', {}, GOAL_BARS.map(b =>
           h('button', { title: b.name, style: `background:linear-gradient(135deg,${b.colors[0]},${b.colors[1]})`, onclick: () => { remember('bar'); s.barColor = b.colors[0]; s.barColor2 = b.colors[1]; scheduleSave(); renderInspector(); } }))))),
         field(s, 'barColor', { label: 'Couleur de départ', type: 'color' }),
@@ -1560,7 +1706,7 @@ const FORMS = {
         field(s, 'endText', { label: 'Texte à la fin', stack: true }),
       ], 'Il repart quand la source redevient visible dans OBS, ou avec le bouton sous l\'aperçu.'),
       ...group('Fond', [
-        field(s, 'background', { label: 'Fond', type: 'select', options: { aurora: 'Aurore', gradient: 'Dégradé', dots: 'Pois', stripes: 'Rayures', grid: 'Grille', image: 'Image', none: 'Transparent' }, onChange: () => renderInspector() }),
+        field(s, 'background', { label: 'Fond', type: 'cards', art: sceneArt(s), options: { aurora: 'Aurore', gradient: 'Dégradé', dots: 'Pois', stripes: 'Rayures', grid: 'Grille', image: 'Image', none: 'Transparent' }, onChange: () => renderInspector() }),
         s.background === 'image' && field(s, 'image', { label: 'Image', type: 'media', accept: 'image' }),
         field(s, 'color1', { label: 'Couleur du fond', type: 'color' }),
         field(s, 'color2', { label: 'Couleur 2', type: 'color' }),
@@ -1575,7 +1721,7 @@ const FORMS = {
   frame: s => ({
     'Cadre': () => [
       ...group('Contour', [
-        field(s, 'look', { label: 'Forme', type: 'select', options: { gradient: 'Dégradé animé', runner: 'Lumière qui tourne', glow: 'Néon', solid: 'Uni', double: 'Double', corners: 'Coins' } }),
+        field(s, 'look', { label: 'Forme', type: 'cards', art: frameArt(s), options: { gradient: 'Dégradé animé', runner: 'Lumière qui tourne', glow: 'Néon', solid: 'Uni', double: 'Double', corners: 'Coins' } }),
         field(s.style, 'accent', { label: 'Couleur 1', type: 'color' }),
         field(s.style, 'accent2', { label: 'Couleur 2', type: 'color' }),
         field(s, 'thickness', { label: 'Épaisseur', type: 'range', min: 1, max: 40, unit: ' px' }),
@@ -1658,15 +1804,16 @@ function chatTest(type) {
   return ev;
 }
 
-const sendTest = ev => api('/api/test', 'POST', ev).catch(() => hud('Test impossible', false));
+const sendTest = ev => { if (app.current?.kind === 'alerts' && ev.kind !== 'alert_skip') playAlert(); return api('/api/test', 'POST', ev).catch(() => hud('Test impossible', false)); };
 const control = ev => api('/api/control', 'POST', ev).catch(() => hud('Action impossible', false));
 const resetPreview = () => api('/api/state/preview-reset', 'POST').then(() => hud('Aperçu réinitialisé'));
 
 function dockContent(w) {
   const btn = (label, run, ic) => h('button.btn.sm', { onclick: run }, ic && icon(ic), label);
   const L = t => h('span.lbl', {}, t);
+  const evGlyph = k => { const g = svg(glyph(k)); g.setAttribute('class', 'ev'); g.setAttribute('width', 13); return g; };
   const SEP = () => h('span.sepv');
-  const alertButtons = () => Object.entries(ALERT_KINDS).map(([k, inf]) => btn(inf.label, () => sendTest(alertTest(k))));
+  const alertButtons = () => Object.entries(ALERT_KINDS).map(([k, inf]) => h('button.btn.sm', { style: `--c:${EV_COLOR[k]}`, onclick: () => sendTest(alertTest(k)) }, evGlyph(k), inf.label));
   switch (w.kind) {
     case 'alerts':
       return [L('Tester'), ...alertButtons(), btn('5000 bits', () => sendTest(alertTest('cheer', 5000))), h('span.grow'), btn('Passer', () => sendTest({ kind: 'alert_skip' }), 'play')];
@@ -1729,7 +1876,7 @@ function dockContent(w) {
     case 'scene':
       return [L('Compte à rebours'), btn('Relancer', () => control({ kind: 'scene' }), 'reset')];
     case 'socials':
-      return [h('span', { style: 'color:var(--text2)' }, 'Rien à tester : modifie tes liens à gauche.')];
+      return [h('span', { style: 'color:var(--text2)' }, 'Rien à tester : modifie tes liens à droite.')];
     case 'clock':
       return [L('Durée du live'), btn('Simuler le début du live', () => sendTest({ kind: 'stream_online' }), 'play'), btn('Fin du live', () => sendTest({ kind: 'stream_offline' }))];
     case 'custom':
@@ -1748,7 +1895,68 @@ function dockContent(w) {
 // =================================================================== éditeur de widget
 
 const SIZES = { '1920x1080': '1920 × 1080', '1280x720': '1280 × 720', '1920x60': '1920 × 60', '700x700': '700 × 700', '640x480': '640 × 480', '640x400': '640 × 400', '600x240': '600 × 240', '500x500': '500 × 500', '500x400': '500 × 400', '500x120': '500 × 120', '800x600': '800 × 600', '800x120': '800 × 120', '600x80': '600 × 80', '500x140': '500 × 140', '500x100': '500 × 100', '450x800': '450 × 800', '400x400': '400 × 400', '400x1080': '400 × 1080' };
-const BGS = { 'bg-check': 'Damier', 'bg-game': 'Jeu', 'bg-dark': 'Noir', 'bg-light': 'Blanc', 'bg-green': 'Vert' };
+const BGS = { 'bg-scene': 'Paysage', 'bg-check': 'Damier', 'bg-dark': 'Noir', 'bg-light': 'Blanc', 'bg-green': 'Vert' };
+
+/** Sections repliées au départ : l'essentiel d'abord, le reste à un clic. */
+const FOLDED = new Set(['Position du texte', 'Fond', 'Message du viewer', 'Fond des messages', 'Couleurs des cases', 'Filtres', 'Lignes en plus', 'Subathon', 'Sections', 'Dégâts', 'Couleurs', 'Variantes']);
+
+const secKey = title => `${app.current.kind}/${app.ui.tab}/${title}`;
+
+/** Range les réglages d'un onglet dans des sections à ouvrir. */
+function sections(nodes) {
+  const out = [];
+  let body = null;
+  const count = nodes.filter(n => n.classList?.contains('group-title')).length;
+  for (const n of nodes) {
+    if (!n.classList?.contains('group-title')) { (body || out)[body ? 'append' : 'push'](n); continue; }
+    const title = n.dataset.k || n.textContent, key = secKey(title);
+    const open = count === 1 || (app.sections[key] ?? !FOLDED.has(title));
+    body = h('div.sec-body', { hidden: !open });
+    const own = body;
+    const sec = h(`section.sec${open ? '.open' : ''}`, { 'data-k': title },
+      h('button.sec-head', { 'aria-expanded': String(open), onclick: e => {
+        const on = own.hidden;
+        app.sections[key] = on;
+        own.hidden = !on;
+        sec.classList.toggle('open', on);
+        e.currentTarget.setAttribute('aria-expanded', String(on));
+      } }, title, svg(icon('chev', 'i chev'))), body);
+    out.push(sec);
+  }
+  return out;
+}
+
+/** Styles en un clic, chacun dessiné avec sa police et sa matière. */
+function looksRow(w) {
+  const css = s => `--accent:${s.accent};--accent2:${s.accent2};--pad:12px;font-family:'${s.font}';font-weight:${s.weight};color:${s.color};border-radius:${Math.min(18, s.radius)}px;${s.bare ? '' : `background-color:${s.bg};`}${s.box || ''}${s.text || ''}`;
+  const row = h('div.looks', { role: 'group', 'aria-label': tr('Styles') },
+    themesFor(w.kind).map(t => h('button.look', { title: t.desc, onclick: () => useTheme(w, t) },
+      h('span.pic', {}, h('span', { style: css(STYLES[t.id]) }, 'Aa')), t.name)),
+    h('button.look.all', { onclick: () => themesSheet(w) }, h('span.pic', {}, icon('sparkle')), 'Tout voir'));
+  row.addEventListener('wheel', e => { if (!e.deltaX && !e.shiftKey) { e.preventDefault(); row.scrollLeft += e.deltaY; } }, { passive: false });
+  row.addEventListener('scroll', () => { app.ui.looks = row.scrollLeft; });
+  requestAnimationFrame(() => { row.scrollLeft = app.ui.looks || 0; });
+  return row;
+}
+
+function useTheme(w, t) {
+  remember('theme');
+  applyTheme(w.kind, w.settings, t.id);
+  scheduleSave();
+  renderInspector();
+  hud(`Style « ${tr(t.name)} » appliqué`);
+}
+
+/** Un chat vide ne montre rien à régler : quelques faux messages, dans l'aperçu seulement. */
+function fillChat(w, iframe) {
+  if (w.kind !== 'chat') return;
+  setTimeout(() => {
+    if (app.current !== w || iframe.contentDocument?.querySelector('.line')) return;
+    ['', 'emote', 'long', ''].forEach((type, i) => setTimeout(() => app.current === w && sendTest(chatTest(type)), i * 160));
+  }, 700);
+}
+
+const LOOK_TABS = ['Apparence', 'Style', 'Cadre'];
 
 function renderInspector() {
   const w = app.current;
@@ -1756,13 +1964,76 @@ function renderInspector() {
   if (!tabs[app.ui.tab]) app.ui.tab = Object.keys(tabs)[0];
   const insp = $('#inspector');
   const scroll = insp.scrollTop;
+  $('#tabs').replaceChildren(...Object.keys(tabs).map(t => h(`button${t === app.ui.tab ? '.on' : ''}`, { role: 'tab', 'aria-selected': String(t === app.ui.tab), onclick: () => { app.ui.tab = t; renderInspector(); insp.scrollTop = 0; } }, t)));
+  const nodes = tabs[app.ui.tab]().flat().filter(Boolean);
   insp.replaceChildren(
-    h('div.segmented.full', {}, Object.keys(tabs).map(t => h(`button${t === app.ui.tab ? '.on' : ''}`, { onclick: () => { app.ui.tab = t; renderInspector(); insp.scrollTop = 0; } }, t))),
-    ...tabs[app.ui.tab]().filter(Boolean));
+    ...(LOOK_TABS.includes(app.ui.tab) && themesFor(w.kind).length ? [looksRow(w)] : []),
+    ...(w.kind === 'custom' ? nodes : sections(nodes)));
   insp.scrollTop = scroll;
-  // Changer d'onglet ou d'événement termine le placement en cours.
-  if (app.placing && (!$('#pos-btn') || app.placing.kind !== (app.ui.tab === 'Événements' ? app.ui.alertKind : null))) setPlacing(null);
+  holdAlert();
   updateUndoButtons();
+}
+
+// ----- cliquer un élément de la scène ouvre ses réglages
+
+/** Du plus précis au plus large : élément du widget, onglet, section. */
+const ZONES = {
+  alerts: [['.msg', 'Apparence', 'Message du viewer'], ['.text', 'Apparence', 'Titre'], ['.media', 'Événements', 'Médias'], ['.alert', 'Apparence', 'Fond']],
+  chat: [['.name, .text', 'Apparence', 'Texte'], ['.line', 'Apparence', 'Fond des messages']],
+  goal: [['.goal-title', 'Objectif', 'Objectif'], ['.bar, .ring, svg', 'Style', 'Barre']],
+  scene: [['h1, p', 'Contenu', 'Textes'], ['.cd', 'Contenu', 'Compte à rebours'], ['.scene', 'Contenu', 'Fond']],
+  frame: [['.tag', 'Étiquette', 'Texte'], ['.edge', 'Cadre', 'Contour']],
+  wheel: [['.result', 'Style', 'Texte'], ['.disc', 'Contenu', 'Cases']],
+  boss: [['.plate, .news', 'Style', 'Texte'], ['.arena', 'Contenu', 'Boss']],
+  emotes: [], ambience: [], custom: [],
+};
+const ANY = [['.tw, .panel, .roll, .ticker, .board, .poll, .give, .elist', 'Style', 'Texte']];
+
+function zoneAt(doc, kind, x, y) {
+  for (const [sel, tab, title] of ZONES[kind] || ANY) {
+    for (const el of doc.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { r, tab, title };
+    }
+  }
+  return null;
+}
+
+function openSection(tab, title) {
+  app.ui.tab = tab;
+  app.sections[secKey(title)] = true;
+  renderInspector();
+  const sec = [...document.querySelectorAll('.sec')].find(s => s.dataset.k === title);
+  if (!sec) return;
+  sec.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  sec.classList.add('flash');
+}
+
+/** Survol et clic dans l'aperçu (même origine que l'éditeur ; un widget personnalisé ne l'est pas). */
+function wirePreview(w, iframe, frame, hint) {
+  const doc = iframe.contentDocument, win = iframe.contentWindow;
+  if (!doc || !(ZONES[w.kind] || ANY).length) return;
+  const box = $('.zone', frame) || h('div.zone');
+  frame.append(box);
+  let down = null;
+  const hide = () => box.classList.remove('on');
+  win.addEventListener('pointermove', e => {
+    const z = !down && zoneAt(doc, w.kind, e.clientX, e.clientY);
+    if (!z) return hide();
+    Object.assign(box.style, { left: z.r.left + 'px', top: z.r.top + 'px', width: z.r.width + 'px', height: z.r.height + 'px' });
+    box.classList.add('on');
+  });
+  doc.addEventListener('pointerleave', hide);
+  win.addEventListener('pointerdown', e => { down = [e.screenX, e.screenY]; hide(); });
+  win.addEventListener('pointerup', e => {
+    const still = down && Math.hypot(e.screenX - down[0], e.screenY - down[1]) < 4;
+    down = null;
+    hint.textContent = '';
+    app.hinted = true;
+    const z = still && zoneAt(doc, w.kind, e.clientX, e.clientY);
+    if (z) openSection(z.tab, z.title);
+  });
+  win.addEventListener('keydown', e => { if (e.ctrlKey && 'zy'.includes(e.key.toLowerCase())) { e.preventDefault(); undo(e.key.toLowerCase() === 'y' || e.shiftKey); } });
 }
 
 function themesSheet(w) {
@@ -1773,7 +2044,7 @@ function themesSheet(w) {
     body: h('div.theme-grid', {}, themesFor(w.kind).map(t => {
       const s = applyTheme(w.kind, structuredClone(w.settings), t.id);
       return h('button.theme-card', {
-        onclick: () => { remember('theme'); applyTheme(w.kind, w.settings, t.id); scheduleSave(); renderInspector(); closeSheet(); hud(`Style « ${tr(t.name)} » appliqué`); },
+        onclick: () => { closeSheet(); useTheme(w, t); },
       }, demoStage(w.kind, s), h('b', {}, t.name), h('small', {}, t.desc));
     })),
   });
@@ -1781,6 +2052,8 @@ function themesSheet(w) {
 
 function showEditor(w) {
   if (app.current?.id !== w.id) app.ui.tab = null;
+  clearInterval(app.playing);
+  app.playing = null;
   app.placing = null;
   app.current = w;
   w.settings = withDefaults(w.kind, w.settings);
@@ -1789,22 +2062,25 @@ function showEditor(w) {
   // n'a pas accès aux réglages de Relais.
   const custom = w.kind === 'custom';
   const url = `http://${custom ? 'localhost' : '127.0.0.1'}:${app.port}/w/${w.id}`;
+  setGlow(colorOf(w));
   let size = app.sizeFor[w.id] || info.preview;
 
   const iframe = h('iframe', { src: custom ? `${url}?preview=1` : `/w/${w.id}?preview=1`, title: 'Aperçu' });
   // Aperçu rechargé pendant le placement : le widget doit être prêt à l'écouter.
-  iframe.addEventListener('load', () => { if (app.placing) sendPlace(); });
+  const hint = h('div.stage-hint', {}, app.hinted || !(ZONES[w.kind] || ANY).length ? '' : w.kind === 'alerts' ? 'Glisse le texte pour le placer, clique un élément pour le régler' : 'Clique un élément pour le régler');
   const frame = h('div.frame', {}, iframe);
-  const sizeInfo = h('div.stage-info');
-  const stage = h(`div.stage.${app.bg}`, {}, frame, sizeInfo);
+  iframe.addEventListener('load', () => { if (!custom) wirePreview(w, iframe, frame, hint); holdAlert(true); fillChat(w, iframe); });
+  const sizeInfo = h('span.stage-info');
+  const stage = h(`div.stage.${app.bg}`, {}, frame, hint);
   const fit = () => {
     const [fw, fh] = size.split('x').map(Number);
     // clientWidth ignore l'animation d'ouverture des fiches.
     const r = { width: stage.clientWidth, height: stage.clientHeight };
     if (!r.width) return;
-    const scale = Math.min((r.width - 32) / fw, (r.height - 32) / fh, 1);
+    const scale = Math.min((r.width - 28) / fw, (r.height - 104) / fh, 1);
     Object.assign(frame.style, { width: fw + 'px', height: fh + 'px', transform: `scale(${scale})` });
-    sizeInfo.textContent = `${fw} × ${fh} · ${Math.round(scale * 100)} %`;
+    frame.style.setProperty('--k', scale);
+    sizeInfo.textContent = `${Math.round(scale * 100)} %`;
   };
   new ResizeObserver(fit).observe(stage);
 
@@ -1832,30 +2108,26 @@ function showEditor(w) {
     ]),
   }, icon('dots'));
 
+  stage.append(h('div.stage-bar', {},
+    h('select', { 'aria-label': tr('Taille de l\'aperçu'), title: `Taille conseillée : ${info.size}`, onchange: e => { size = e.target.value; app.sizeFor[w.id] = size; fit(); } },
+      !SIZES[size] && h('option', { value: size, selected: true }, size.replace('x', ' × ')),
+      Object.entries(SIZES).map(([v, l]) => h('option', { value: v, selected: v === size }, l))),
+    sizeInfo,
+    h('span.grow'),
+    swatches,
+    h('button.btn.plain.icon', { title: 'Recharger l\'aperçu', onclick: () => { iframe.src = iframe.src; } }, icon('refresh'))));
+
   setMain(
     h('div.toolbar', {},
-      h('span.tile.lg', { style: `background:${info.color};width:38px;height:38px;border-radius:10px` }, icon(info.icon)),
+      h('span.tile.lg', { style: `--c:${info.color}` }, icon(info.icon)),
       h('div.title-block', {}, title, h('div.subtitle', {}, info.label, ' · ', h('code', {}, url))),
-      h('span.grow'),
       h('button.btn.plain.icon', { id: 'undo-btn', title: 'Annuler (Ctrl+Z)', onclick: () => undo(false) }, icon('undo')),
       h('button.btn.plain.icon', { id: 'redo-btn', title: 'Rétablir (Ctrl+Y)', onclick: () => undo(true) }, icon('redo')),
-      themesFor(w.kind).length > 0 && h('button.btn', { onclick: () => themesSheet(w) }, icon('sparkle'), 'Styles…'),
-      h('button.btn.primary', { onclick: () => { navigator.clipboard.writeText(url); hud('URL copiée : colle-la dans une source navigateur'); } }, icon('link'), 'Copier l\'URL'),
-      more),
+      more,
+      h('button.btn.primary', { onclick: () => { navigator.clipboard.writeText(url); hud('URL copiée : colle-la dans une source navigateur'); } }, icon('link'), 'Copier l\'URL')),
     h('div.editor', {},
-      h('div.inspector', { id: 'inspector' }),
-      h('div.stage-col', {},
-        h('div.stage-bar', {},
-          h('span.lbl', {}, 'Aperçu'),
-          h('select', { onchange: e => { size = e.target.value; app.sizeFor[w.id] = size; fit(); } },
-            !SIZES[size] && h('option', { value: size, selected: true }, size.replace('x', ' × ')),
-            Object.entries(SIZES).map(([v, l]) => h('option', { value: v, selected: v === size }, l))),
-          h('span', { style: 'font-size:11.5px;color:var(--text3)' }, `Taille conseillée : ${info.size}`),
-          h('span.grow'),
-          swatches,
-          h('button.btn.plain.icon', { title: 'Recharger l\'aperçu', onclick: () => { iframe.src = iframe.src; } }, icon('refresh'))),
-        stage,
-        h('div.dock', {}, dockContent(w)))));
+      h('div.stage-col', {}, stage, h('div.dock', {}, dockContent(w))),
+      h('div.side-col', {}, h('div.segmented.full', { id: 'tabs', role: 'tablist' }), h('div.inspector', { id: 'inspector' }))));
   renderInspector();
   requestAnimationFrame(fit);
 }
@@ -1863,19 +2135,100 @@ function showEditor(w) {
 // =================================================================== pages
 
 function renderWelcome() {
-  setMain(h('div.empty', {},
-    h('div.big-icon', {}, icon('logo')),
-    h('h1', {}, 'Bienvenue dans Relais'),
+  setMain(h('div.first', {},
+    h('h1', {}, 'Ton live, à ton image.'),
     h('p', {}, 'Crée tes alertes, ton chat et tes widgets, puis colle leur URL dans une source navigateur OBS ou Meld. Tout reste sur ton PC.'),
-    h('div', { style: 'display:flex;gap:8px;margin-top:6px' },
-      h('button.btn.primary.lg', { onclick: () => { location.hash = '#/library'; } }, icon('library'), 'Voir la bibliothèque'),
-      h('button.btn.lg', { onclick: importWidget }, icon('import'), 'Importer'),
-      h('button.btn.lg', { onclick: importSESheet }, icon('code'), 'Widget StreamElements'))));
+    h('div', {},
+      h('button.btn.primary.lg', { onclick: () => { location.hash = '#/library'; } }, 'Choisir un premier widget'),
+      h('button.btn.lg', { onclick: importWidget }, 'Importer'),
+      h('button.btn.lg', { onclick: importSESheet }, 'Widget StreamElements'))));
+}
+
+/** Temps écoulé, court : « 5 min », « 3 h », « 2 j ». */
+function ago(ts) {
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (!ts || m < 0) return '';
+  if (m < 1) return tr('à l\'instant');
+  return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} ${lang === 'fr' ? 'j' : 'd'}`;
+}
+
+/** Une ligne d'événement : qui, quoi, quand. */
+function evRow(ev, when, { test, fresh } = {}) {
+  const label = tr(KIND_LABEL[ev.kind] || ev.kind);
+  const { user, ...rest } = ev;
+  const detail = describe(rest);
+  return h(`div.ev-row${fresh ? '.new' : ''}`, {}, evIcon(ev.kind),
+    h('div', {}, h('b', {}, String(user || label)), h('small', {}, [user && label, detail !== '—' && detail].filter(Boolean).join(' · '))),
+    test && h('span.test', {}, 'Test'), when && h('time', {}, when));
+}
+
+const tallyOf = s => [['Follows', s.follows], ['Subs', s.subs], ['Subs offerts', s.gifts], ['Bits', s.bits], ['Raids', s.raids], ['Points utilisés', s.redeems]];
+const tally = s => h('div.tally', {}, tallyOf(s).map(([l, v]) => h('div', {}, h('b', {}, fmtNum(v)), h('small', {}, l))));
+
+/** Met à jour les chiffres sans tout redessiner : seul celui qui change bouge. */
+function updateTally(box, s) {
+  tallyOf(s).forEach(([, v], i) => {
+    const b = box.children[i].firstChild, txt = fmtNum(v);
+    if (b.textContent === txt) return;
+    b.textContent = txt;
+    b.classList.remove('bump');
+    void b.offsetWidth;
+    b.classList.add('bump');
+  });
+}
+
+function widgetCard(w) {
+  const info = KINDS[w.kind] || KINDS.label;
+  const demo = w.kind === 'custom' ? h('div.demo', {}, h('div.nodemo', {}, icon('code'))) : demoStage(w.kind, withDefaults(w.kind, structuredClone(w.settings)));
+  return h('a.wcard', { href: `#/w/${w.id}`, 'data-id': w.id, style: `--c:${colorOf(w)}` }, demo,
+    h('div.cap', {}, tile(info), h('div', {}, h('b', {}, String(w.name || tr('Sans nom'))), h('small', {}, info.label))));
+}
+
+function homeHead() {
+  const sb = app.status.sb || {}, on = sb.state === 'connected';
+  const title = sb.state === 'auth_failed' ? 'Streamer.bot refuse le mot de passe.' : on ? 'Tout est prêt pour ton live.' : 'Relais attend Streamer.bot.';
+  return [
+    h('div', {}, h('div.home-state', {}, h(`span.dot.${sb.state || 'connecting'}`), h('span', {}, SB_LABEL[sb.state] || 'Connexion…')), h('h1', {}, title)),
+    h('div.home-acts', {},
+      sb.state && !on && sb.state !== 'connecting' && h('button.btn', { onclick: () => { location.hash = '#/connection'; } }, icon('plug'), 'Connecter'),
+      h('button.btn.primary', { onclick: () => { location.hash = '#/library'; } }, icon('plus'), 'Ajouter un widget')),
+  ];
+}
+
+const evKey = ev => ev && `${ev.ts || ''}${ev.id || ''}${ev.kind}${ev.user || ''}`;
+function homeEvents(prev) {
+  const list = (app.state.recent || []).filter(e => ALERT_KINDS[e.kind]).slice(0, 9);
+  app.lastEv = evKey(list[0]);
+  return list.length ? list.map((ev, i) => evRow(ev, ago(ev.ts), { fresh: i === 0 && prev !== undefined && prev !== app.lastEv }))
+    : [h('p.quiet', {}, 'Follows, subs, bits et raids apparaîtront ici dès que Streamer.bot les envoie.')];
+}
+
+function renderHome() {
+  if (!app.widgets.length) return renderWelcome();
+  setMain(h('div.page', {}, h('div.home', {},
+    h('div.home-top', { id: 'home-top' }, homeHead()),
+    tally(app.state.session || {}),
+    h('div.home-grid', {},
+      h('section', {}, h('h2', {}, 'Mes widgets'), h('div.wall', {}, app.widgets.map(widgetCard),
+        h('a.wcard.add', { href: '#/library' }, h('div.slot', {}, icon('library'), h('span', {}, 'Parcourir la bibliothèque'))))),
+      h('section', {}, h('h2', {}, 'Derniers événements'), h('div.evs', { id: 'home-evs' }, homeEvents()))))));
+}
+
+let homeTimer;
+function refreshHome() {
+  clearTimeout(homeTimer);
+  homeTimer = setTimeout(() => {
+    const evs = $('#home-evs');
+    if (!evs) return;
+    $('#home-top').replaceChildren(...homeHead().flat());
+    updateTally($('.tally'), app.state.session || {});
+    evs.replaceChildren(...homeEvents(app.lastEv));
+  }, 250);
 }
 
 function pageShell(info, title, lead, ...content) {
   return h('div.page', {}, h('div.page-inner', {},
-    h('div.hero', {}, h('span.tile.lg', { style: `background:${info.color}` }, icon(info.icon)), h('div', {}, h('h1', {}, title), h('p.lead', { style: 'margin:0' }, lead))),
+    h('div.hero', {}, h('div', {}, h('h1', {}, title), h('p.lead', { style: 'margin:0' }, lead))),
     ...content));
 }
 
@@ -1893,17 +2246,9 @@ async function renderActivity(full) {
   const st = await api('/api/state');
   if (location.hash !== '#/activity') return;
   const s = st.session || {};
-  const stats = h('div.stats', {},
-    [['Follows', s.follows], ['Subs', s.subs], ['Subs offerts', s.gifts], ['Bits', s.bits], ['Raids', s.raids], ['Points utilisés', s.redeems]]
-      .map(([l, v]) => h('div.stat', {}, h('small', {}, l), h('b', {}, fmtNum(v)))));
   const live = app.feed.slice(0, 60);
   const recent = (st.recent || []).slice(0, 20);
-  const feed = live.length
-    ? live.map(({ ev, test, at }) => h('div.cell', {},
-      h('span.when', {}, at.toLocaleTimeString(locale())), h(`span.badge${test ? '.test' : ''}`, {}, test ? 'Test' : (KIND_LABEL[ev.kind] || ev.kind)),
-      h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, test ? `${tr(KIND_LABEL[ev.kind] || ev.kind)} · ${describe(ev)}` : describe(ev))))
-    : [h('div.feed-empty', {}, 'Aucun événement reçu depuis l\'ouverture de Relais. Ils apparaîtront ici en direct.')];
-
+  const rows = (list, none) => [h('div.evs', {}, list.length ? list : h('div.feed-empty', {}, none))];
   const content = [
     h('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:10px' }, h('div.group-title', { style: 'margin:0' }, 'Session en cours'), h('span.grow'),
       h('button.btn.sm', {
@@ -1912,10 +2257,9 @@ async function renderActivity(full) {
             control({ kind: 'session_reset' }).then(() => hud('Nouvelle session'));
         },
       }, icon('reset'), 'Nouvelle session')),
-    stats,
-    ...group('En direct', feed),
-    ...group('Historique enregistré', recent.length ? recent.map(ev => h('div.cell', {}, h('span.badge', {}, KIND_LABEL[ev.kind] || ev.kind), h('span', {}, describe(ev))))
-      : [h('div.feed-empty', {}, 'Vide pour l\'instant.')], 'C\'est cet historique qu\'utilisent les widgets « Derniers événements » et « Étiquette ».'),
+    tally(s),
+    ...group('En direct', rows(live.map(({ ev, test, at }) => evRow(ev, at.toLocaleTimeString(locale()), { test })), 'Aucun événement reçu depuis l\'ouverture de Relais. Ils apparaîtront ici en direct.')),
+    ...group('Historique enregistré', rows(recent.map(ev => evRow(ev, ago(ev.ts))), 'Vide pour l\'instant.'), 'C\'est cet historique qu\'utilisent les widgets « Derniers événements » et « Étiquette ».'),
     h('div', { style: 'margin-top:10px' }, h('button.btn.sm', {
       onclick: async () => { if (await confirmSheet('Vider l\'historique ?', 'Les widgets « Derniers événements » et « Étiquette » seront vides.', 'Vider')) control({ kind: 'recent_clear' }); },
     }, icon('trash'), 'Vider l\'historique')),
@@ -2047,6 +2391,7 @@ async function init() {
   app.widgets = await api('/api/widgets');
   app.channel = status.channel; app.autoUpdate = status.autoUpdate;
   app.update = await api('/api/update').catch(() => app.update);
+  app.state = await api('/api/state').catch(() => ({}));
   await loadUserFonts();
   route();
   connectWs();

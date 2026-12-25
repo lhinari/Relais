@@ -5,6 +5,25 @@
 // La langue : celle choisie dans les Réglages, sinon celle de Windows (anglais par défaut).
 
 const EN = {
+  // ----- accueil et scène
+  "Accueil": "Home",
+  "Tout est prêt pour ton live.": "All set for your stream.",
+  "Relais attend Streamer.bot.": "Relais is waiting for Streamer.bot.",
+  "Streamer.bot refuse le mot de passe.": "Streamer.bot rejected the password.",
+  "Connecter": "Connect",
+  "Parcourir la bibliothèque": "Browse the library",
+  "Follows, subs, bits et raids apparaîtront ici dès que Streamer.bot les envoie.": "Follows, subs, bits and raids will show up here as soon as Streamer.bot sends them.",
+  "à l'instant": "just now",
+  "Ton live, à ton image.": "Your stream, your style.",
+  "Choisir un premier widget": "Pick your first widget",
+  "Tout voir": "See all",
+  "Paysage": "Landscape",
+  "Alerte désactivée": "Alert turned off",
+  "Taille de l'aperçu": "Preview size",
+  "Glisse le texte pour le placer, clique un élément pour le régler": "Drag the text to place it, click an element to edit it",
+  "Clique un élément pour le régler": "Click an element to edit it",
+  "Glisse le texte directement sur l'aperçu. Après un clic dessus, les flèches du clavier le déplacent aussi (Maj = 10 px).": "Drag the text right on the preview. After clicking it, the arrow keys move it too (Shift = 10 px).",
+  "Rien à tester : modifie tes liens à droite.": "Nothing to test: edit your links on the right.",
   // ----- général, barre latérale
   'Activité': 'Activity',
   'Médiathèque': 'Media library',

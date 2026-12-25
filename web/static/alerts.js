@@ -185,13 +185,17 @@ if (isPreview && parent !== window) {
   addEventListener('pointerdown', e => {
     if (!placing || !current || !e.target.closest?.('.text')) return;
     const [x, y] = textPos();
-    placing.drag = { x: x - e.clientX, y: y - e.clientY };
+    placing.drag = { x: x - e.clientX, y: y - e.clientY, from: [e.screenX, e.screenY] };
     document.documentElement.setPointerCapture(e.pointerId);
     e.preventDefault();
     window.focus();
   });
   addEventListener('pointermove', e => {
-    if (placing?.drag) moveText(Math.round(placing.drag.x + e.clientX), Math.round(placing.drag.y + e.clientY));
+    const d = placing?.drag;
+    // Un simple clic, même tremblant, ne déplace rien (distance à l'écran : l'aperçu est réduit).
+    if (d?.from && Math.hypot(e.screenX - d.from[0], e.screenY - d.from[1]) < 4) return;
+    if (d) d.from = null;
+    if (d) moveText(Math.round(placing.drag.x + e.clientX), Math.round(placing.drag.y + e.clientY));
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (placing) placing.drag = null; });
   addEventListener('keydown', e => {
