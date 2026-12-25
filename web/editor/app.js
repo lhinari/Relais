@@ -218,7 +218,7 @@ function updateGroup() {
         if (v === 'beta' && !await confirmSheet('Passer au canal bêta ?', 'Tu recevras les nouveautés en avance, mais une bêta peut contenir des bugs. Évite d\'en installer une juste avant un live. Tu pourras revenir au canal stable quand tu veux.', 'Passer en bêta', false)) return;
         app.channel = v;
         app.update = { ...app.update, state: 'checking' };
-        draw(); refreshUpdateCell();
+        draw(); refreshUpdateCell(); renderSidebar();
         setUpdate(await save({ channel: v }).catch(() => ({ state: 'error' })));
       },
     }, l)));
@@ -251,7 +251,7 @@ function renderSidebar() {
   const route = location.hash;
   const item = (href, info, name, meta) => h(`a.item${route === href ? '.active' : ''}`, { href }, tile(info), h('span.name', {}, name), meta && h('span.meta', {}, meta));
   $('#sidebar').replaceChildren(
-    h('div.app-title', {}, h('div.app-icon', {}, icon('logo')), h('b', {}, 'Relais'), app.version.includes('-') && h('span.beta-tag', {}, 'Bêta')),
+    h('div.app-title', {}, h('div.app-icon', {}, icon('logo')), h('b', {}, 'Relais'), app.channel === 'beta' && h('span.beta-tag', {}, 'Bêta')),
     item('#/library', LIB_PAGE, LIB_PAGE.label),
     h('div.side-label', {}, 'Mes widgets',
       h('button.btn.plain.icon.sm', { title: 'Ajouter un widget', onclick: () => { location.hash = '#/library'; } }, icon('plus'))),
